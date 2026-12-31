@@ -17,7 +17,7 @@ SITE = "https://devparktools.github.io/ai-game-board/"
 API = "https://shnhxltltknzdbksjylq.supabase.co/functions/v1/api"
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 NAMES = {"web": "웹", "google": "Google Play", "apple": "App Store", "onestore": "원스토어", "galaxy": "Galaxy Store", "toss": "앱인토스", "steam": "Steam", "stove": "스토브 인디", "epic": "Epic Games", "gog": "GOG", "msstore": "Microsoft Store", "playstation": "PlayStation", "xbox": "Xbox", "nintendo": "Nintendo", "msw": "메이플 월드", "roblox": "Roblox", "fortnite": "Fortnite", "itch": "itch.io", "crazygames": "CrazyGames", "poki": "Poki", "gamejolt": "Game Jolt", "newgrounds": "Newgrounds", "unityplay": "Unity Play", "reddit": "Reddit", "discord": "Discord", "telegram": "Telegram"}
-STYLE = "body{margin:0;font-family:system-ui,sans-serif;background:#0f1020;color:#f2f3ff;line-height:1.7;word-break:keep-all}main{max-width:720px;margin:0 auto;padding:20px}a{color:#5ee6c5}img{max-width:100%;border-radius:12px}.play a{display:inline-block;margin:0 8px 8px 0;padding:12px 20px;border-radius:10px;background:#ffcf3f;color:#15162b;text-decoration:none;font-weight:700}li{margin-bottom:10px}"
+STYLE = "body{margin:0;font-family:system-ui,sans-serif;background:#0f1020;color:#f2f3ff;line-height:1.7;word-break:keep-all}main{max-width:720px;margin:0 auto;padding:20px}a{color:#5ee6c5}img{max-width:100%;border-radius:12px}.play a{display:inline-block;margin:0 8px 8px 0;padding:12px 20px;border-radius:10px;background:#ffcf3f;color:#15162b;text-decoration:none;font-weight:700}li{margin-bottom:10px}@media (prefers-reduced-motion:no-preference){@view-transition{navigation:auto}}"
 
 
 def esc(value):
@@ -51,9 +51,9 @@ def page(title, description, url, image, body, extra=""):
 </head>
 <body>
 <main>
-<p><a href="{SITE}">← 인디플래닛</a></p>
+<p><a href="{SITE}">← 인디플래닛</a> · <a href="{SITE}#submit">내 게임 무료로 올리기</a></p>
 {body}
-<p><a href="{SITE}all/">전체 게임</a> · <a href="{SITE}#submit">내 게임 무료로 올리기</a></p>
+<p><a href="{SITE}policy.html">개인정보처리방침</a></p>
 </main>
 </body>
 </html>
