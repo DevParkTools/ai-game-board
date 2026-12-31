@@ -239,7 +239,7 @@ const MOTION = (() => {
       box.children[0].dataset.from = "-32px 0";
       for (const child of [...box.children].slice(1)) child.dataset.from = "32px 0";
     }
-    enter(document.querySelectorAll(".head, .lead, .split > *, .faq > h2, .faq > details, #connectMine, #board .pick"));
+    enter(document.querySelectorAll(".head, .lead, #whyList li, .split > *, .faq > h2, .faq > details, #connectMine, #board .pick"));
 
     document.addEventListener("pointerdown", ripple);
     if (mouse.matches) {
