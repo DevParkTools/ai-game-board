@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="ko">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>인디플래닛</title></head>
+<body>
+<p><a href="/ai-game-board/">인디플래닛으로 가기</a></p>
+<script>
+const match = location.pathname.match(/\/g\/(\d+)\/?$/);
+location.replace(`/ai-game-board/${match ? `#game-${match[1]}` : ""}`);
+</script>
+</body>
+</html>

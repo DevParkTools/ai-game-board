@@ -72,6 +72,80 @@ const readLinks = (value: unknown) => {
   return valid ? Object.fromEntries(entries) as Record<string, string> : null;
 };
 
+const pageHosts = ["play.google.com", "apps.apple.com", "store.steampowered.com", "store.onstove.com", "itch.io", "github.io", "web.app", "roblox.com", "maplestoryworlds.nexon.com", "onestore.co.kr", "crazygames.com", "poki.com", "gamejolt.com", "newgrounds.com", "epicgames.com", "gog.com"];
+const imageHosts = [...pageHosts, "play-lh.googleusercontent.com", "mzstatic.com", "steamstatic.com", "img.itch.zone", "rbxcdn.com", "nexoncdn.co.kr", "onstove.com"];
+
+const allowed = (url: URL, hosts: string[]) =>
+  url.protocol === "https:" && !url.port && hosts.some((host) => url.hostname === host || url.hostname.endsWith(`.${host}`));
+
+const fetchAllowed = async (address: string, hosts: string[]) => {
+  let url = new URL(address);
+  for (let hop = 0; hop < 3; hop++) {
+    if (!allowed(url, hosts)) return null;
+    const response = await fetch(url, { redirect: "manual", signal: AbortSignal.timeout(6000), headers: { "User-Agent": "Mozilla/5.0 (compatible; IndiePlanet/1.0)", "Accept-Language": "ko,en" } });
+    const next = response.headers.get("location");
+    if (response.status < 300 || response.status >= 400 || !next) return response.ok ? { response, url } : null;
+    await response.body?.cancel();
+    url = new URL(next, url);
+  }
+  return null;
+};
+
+const readBytes = async (response: Response, max: number) => {
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for await (const chunk of response.body!) {
+    size += chunk.length;
+    if (size > max) return null;
+    chunks.push(chunk);
+  }
+  return new Uint8Array(await new Blob(chunks).arrayBuffer());
+};
+
+const entities: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
+const unescapeHtml = (value: string) =>
+  value.replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos);/gi, (all, name: string) => {
+    if (name[0] !== "#") return entities[name.toLowerCase()];
+    const code = name[1].toLowerCase() === "x" ? parseInt(name.slice(2), 16) : Number(name.slice(1));
+    return code <= 0x10ffff ? String.fromCodePoint(code) : all;
+  });
+
+const readMeta = (page: string) => {
+  const meta: Record<string, string> = {};
+  for (const [tag] of page.matchAll(/<meta\s[^>]*>/gi)) {
+    const attributes: Record<string, string> = {};
+    for (const [, name, double, single] of tag.matchAll(/([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) attributes[name.toLowerCase()] = double ?? single;
+    const key = attributes.property ?? attributes.name;
+    if (key && attributes.content) meta[key.toLowerCase()] ??= unescapeHtml(attributes.content).trim();
+  }
+  return meta;
+};
+
+const loadImage = async (address: string) => {
+  const found = await fetchAllowed(address, imageHosts);
+  const type = found?.response.headers.get("content-type")?.split(";")[0] ?? "";
+  if (!found || !/^image\/(jpeg|png|webp)$/.test(type)) return null;
+  const bytes = await readBytes(found.response, 3000000);
+  if (!bytes) return null;
+  let binary = "";
+  for (let index = 0; index < bytes.length; index += 32768) binary += String.fromCharCode(...bytes.subarray(index, index + 32768));
+  return `data:${type};base64,${btoa(binary)}`;
+};
+
+const preview = async (address: string) => {
+  const found = await fetchAllowed(address, pageHosts);
+  if (!found) return null;
+  const bytes = await readBytes(found.response, 2000000);
+  if (!bytes) return null;
+  const page = new TextDecoder().decode(bytes);
+  const meta = readMeta(page);
+  const title = (meta["og:title"] || unescapeHtml(page.match(/<title[^>]*>([^<]*)<\/title>/i)?.[1] ?? "")).trim();
+  const description = (meta["og:description"] || meta.description || "").replace(/\s+/g, " ");
+  const picture = meta["og:image"] ? URL.parse(meta["og:image"], found.url)?.href : "";
+  const image = picture ? await loadImage(picture).catch(() => null) : null;
+  return { title: title.slice(0, 60), description: description.slice(0, 300), image };
+};
+
 const sorts: Record<string, string> = { recent: "created_at", popular: "clicks", updated: "updated_at" };
 
 const fail = (error: { code?: string; message: string }) => {
@@ -109,6 +183,16 @@ Deno.serve(async (req) => {
     body = (await req.json()) ?? {};
   } catch {
     return reply(400, { error: "invalid_json" });
+  }
+
+  if (route === "preview") {
+    try {
+      const data = await preview(text(body.url));
+      return data ? reply(200, data) : reply(404, { error: "no_preview" });
+    } catch (error) {
+      console.error(error);
+      return reply(404, { error: "no_preview" });
+    }
   }
 
   if (route === "click") {
@@ -175,13 +259,13 @@ Deno.serve(async (req) => {
     for (const image of images) {
       const path = post.id + image.suffix;
       const { error: uploadError } = await bucket.upload(path, image.bytes!, { contentType: "image/jpeg", upsert: true });
-      if (uploadError) return reply(existing ? 200 : 201, { ok: true, image: false });
+      if (uploadError) return reply(existing ? 200 : 201, { ok: true, id: post.id, image: false });
       const imageUrl = bucket.getPublicUrl(path).data.publicUrl + "?v=" + Date.now();
       const { error: saveError } = await db.from("posts").update({ [image.column]: imageUrl }).eq("id", post.id);
       if (saveError) return fail(saveError);
     }
 
-    return reply(existing ? 200 : 201, { ok: true, updated: Boolean(existing) });
+    return reply(existing ? 200 : 201, { ok: true, id: post.id, updated: Boolean(existing) });
   }
 
   return reply(404, { error: "not_found" });
