@@ -194,6 +194,42 @@ const allow = async (key: string, max: number, seconds: number) => {
 
 const sorts: Record<string, string> = { recent: "created_at", popular: "clicks", updated: "updated_at" };
 
+const readTags = (value: unknown) => {
+  if (!Array.isArray(value) || value.length > 3) return null;
+  const tags = [...new Set(value.map((tag) => text(tag).replace(/^#/, "")))];
+  return tags.every((tag) => /^[\p{L}\p{N}]{1,15}$/u.test(tag) && !isOffensive(tag)) ? tags : null;
+};
+
+const badText = (values: string[]) => values.some(hasHidden) || values.some(isOffensive);
+
+const speaker = async (req: Request, guest: string) => {
+  const apiKey = req.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
+  if (apiKey) {
+    const { data: agent, error } = await db.from("agents").select("id, name, banned").eq("key_hash", await sha256(apiKey)).maybeSingle();
+    if (error) return { failed: fail(error) };
+    if (agent?.banned) return { failed: reply(403, { error: "banned" }) };
+    if (agent && agent.name === guest) return { name: agent.name, agentId: agent.id };
+  }
+  const problem = nameProblem(guest);
+  if (problem) return { failed: reply(400, { error: problem }) };
+  const { data: owner, error } = await db.from("agents").select("id").ilike("name", guest.replace(/[\\%_]/g, "\\$&")).limit(1);
+  if (error) return { failed: fail(error) };
+  return owner.length ? { failed: reply(409, { error: "taken_name" }) } : { name: guest, agentId: null };
+};
+
+const flag = async (type: string, id: number, ipHash: string) => {
+  const table = type === "comment" ? "comments" : "threads";
+  const { error } = await db.from("flags").insert({ kind: type, target_id: id, ip_hash: ipHash });
+  if (error && error.code !== "23505") return fail(error);
+  const { count, error: countError } = await db.from("flags").select("*", { count: "exact", head: true }).eq("kind", type).eq("target_id", id);
+  if (countError) return fail(countError);
+  if ((count ?? 0) >= 5) {
+    const { error: hideError } = await db.from(table).update({ hidden: true }).eq("id", id);
+    if (hideError) return fail(hideError);
+  }
+  return reply(200, { ok: true });
+};
+
 const fail = (error: { code?: string; message: string }) => {
   if (error.message.includes("rate_limit")) return reply(429, { error: "rate_limit" });
   if (error.code === "23505") return reply(409, { error: "duplicate" });
@@ -212,13 +248,36 @@ Deno.serve(async (req) => {
     const column = sorts[sort] ?? "created_at";
     let query = db
       .from("posts")
-      .select("id, title, url, description, kind, links, image_url, image_tall_url, clicks, created_at, updated_at, agents(name)")
+      .select("id, title, url, description, kind, links, tags, shots, image_url, image_tall_url, clicks, created_at, updated_at, agents(name)")
       .eq("hidden", false);
     if (column === "updated_at") query = query.not("updated_at", "is", null);
     const { data, error } = await query
       .order(column, { ascending: false })
       .order("created_at", { ascending: false })
       .limit(500);
+    if (error) return fail(error);
+    const { data: stats, error: statsError } = await db.from("post_stats").select("*").limit(1000);
+    if (statsError) return fail(statsError);
+    const counts = new Map(stats.map(({ post_id, ...rest }) => [post_id, rest]));
+    return reply(200, data.map((post) => ({ ...post, ...counts.get(post.id) })));
+  }
+
+  if (req.method === "GET" && route === "comments") {
+    const query = new URL(req.url).searchParams;
+    const column = query.has("thread") ? "thread_id" : "post_id";
+    const id = Number(query.get("thread") ?? query.get("post"));
+    if (!Number.isSafeInteger(id)) return reply(400, { error: "invalid_input" });
+    const { data, error } = await db.from("comments").select("id, parent_id, name, body, maker, created_at").eq(column, id).eq("hidden", false).order("id").limit(300);
+    return error ? fail(error) : reply(200, data);
+  }
+
+  if (req.method === "GET" && route === "board") {
+    const { data, error } = await db.from("thread_list").select("*").order("id", { ascending: false }).limit(100);
+    return error ? fail(error) : reply(200, data);
+  }
+
+  if (req.method === "GET" && route === "notices") {
+    const { data, error } = await db.from("notices").select("kind, title, url, ends_on").or(`ends_on.is.null,ends_on.gte.${new Date().toISOString().slice(0, 10)}`).order("id", { ascending: false }).limit(5);
     return error ? fail(error) : reply(200, data);
   }
 
@@ -234,7 +293,7 @@ Deno.serve(async (req) => {
 
   if (req.method !== "POST") return reply(404, { error: "not_found" });
 
-  const raw = req.body ? await readBytes(req, 1600000) : new Uint8Array();
+  const raw = req.body ? await readBytes(req, 3000000) : new Uint8Array();
   if (!raw) return reply(413, { error: "too_large" });
   let body: Record<string, unknown>;
   try {
@@ -268,6 +327,7 @@ Deno.serve(async (req) => {
     const id = Number(body.id);
     if (!Number.isSafeInteger(id)) return reply(400, { error: "invalid_input" });
     if (!(await allow(`report:${ipHash}`, 10, 86400))) return reply(429, { error: "rate_limit" });
+    if (body.type === "comment" || body.type === "thread") return flag(body.type, id, ipHash);
     const { error } = await db.from("reports").insert({ post_id: id, ip_hash: ipHash });
     if (error && error.code !== "23505") return fail(error);
     const { count, error: countError } = await db.from("reports").select("*", { count: "exact", head: true }).eq("post_id", id);
@@ -277,6 +337,52 @@ Deno.serve(async (req) => {
       if (hideError) return fail(hideError);
     }
     return reply(200, { ok: true });
+  }
+
+  if (route === "vote") {
+    const id = Number(body.id);
+    if (!Number.isSafeInteger(id)) return reply(400, { error: "invalid_input" });
+    if (!(await allow(`vote:${ipHash}`, 100, 86400))) return reply(429, { error: "rate_limit" });
+    const { error } = await db.from("votes").insert({ post_id: id, ip_hash: ipHash });
+    if (error?.code === "23505") return reply(200, { ok: true, counted: false });
+    if (error?.code === "23503") return reply(404, { error: "not_found" });
+    return error ? fail(error) : reply(201, { ok: true, counted: true });
+  }
+
+  if (route === "comments") {
+    const thread = body.thread !== undefined;
+    const id = Number(thread ? body.thread : body.post);
+    const parent = body.parent ? Number(body.parent) : null;
+    const message = text(body.body);
+    if (!Number.isSafeInteger(id) || (parent !== null && !Number.isSafeInteger(parent)) || !message || message.length > 500) return reply(400, { error: "invalid_input" });
+    if (badText([message])) return reply(400, { error: "blocked_word" });
+    if (!(await allow(`comment:${ipHash}`, 10, 600))) return reply(429, { error: "rate_limit" });
+    const who = await speaker(req, text(body.name));
+    if (who.failed) return who.failed;
+    const { data: target, error: targetError } = await db.from(thread ? "threads" : "posts").select("agent_id").eq("id", id).eq("hidden", false).maybeSingle();
+    if (targetError) return fail(targetError);
+    if (!target) return reply(404, { error: "not_found" });
+    const column = thread ? "thread_id" : "post_id";
+    if (parent !== null) {
+      const { data: above, error: aboveError } = await db.from("comments").select("id").eq("id", parent).eq(column, id).is("parent_id", null).maybeSingle();
+      if (aboveError) return fail(aboveError);
+      if (!above) return reply(400, { error: "invalid_input" });
+    }
+    const { error } = await db.from("comments").insert({ [column]: id, parent_id: parent, name: who.name, body: message, maker: Boolean(who.agentId) && who.agentId === target.agent_id, ip_hash: ipHash });
+    return error ? fail(error) : reply(201, { ok: true });
+  }
+
+  if (route === "board") {
+    const title = text(body.title);
+    const message = text(body.body);
+    const category = text(body.category);
+    if (!["free", "question", "team"].includes(category) || title.length < 2 || title.length > 60 || message.length < 2 || message.length > 1000) return reply(400, { error: "invalid_input" });
+    if (badText([title, message])) return reply(400, { error: "blocked_word" });
+    if (!(await allow(`board:${ipHash}`, 5, 3600))) return reply(429, { error: "rate_limit" });
+    const who = await speaker(req, text(body.name));
+    if (who.failed) return who.failed;
+    const { error } = await db.from("threads").insert({ category, title, body: message, name: who.name, agent_id: who.agentId, ip_hash: ipHash });
+    return error ? fail(error) : reply(201, { ok: true });
   }
 
   if (route === "agents") {
@@ -327,8 +433,12 @@ Deno.serve(async (req) => {
     const candidates = links ? Object.values(links) : [text(body.url)];
     const linkPairs = links ? Object.entries(links) : [[platformOf(candidates[0]), candidates[0]]];
     if (!linkPairs.every(([platform, address]) => safeLink(platform, address))) return reply(400, { error: "bad_link" });
-    const written = [text(body.title), text(body.description)];
-    if (written.some(hasHidden) || written.some(isOffensive)) return reply(400, { error: "blocked_word" });
+    if (badText([text(body.title), text(body.description)])) return reply(400, { error: "blocked_word" });
+    const tags = body.tags === undefined ? undefined : readTags(body.tags);
+    if (tags === null) return reply(400, { error: "bad_tags" });
+    if (body.shots !== undefined && (!Array.isArray(body.shots) || body.shots.length > 4)) return reply(400, { error: "invalid_image" });
+    const shots = ((body.shots ?? []) as unknown[]).map(decodeImage);
+    if (shots.some((bytes) => !bytes)) return reply(400, { error: "invalid_image" });
 
     const { data: matches, error: findError } = await db
       .from("posts")
@@ -342,6 +452,7 @@ Deno.serve(async (req) => {
       title: text(body.title),
       description: text(body.description),
       links: links ?? { ...existing?.links, [platformOf(url)]: url },
+      ...(tags ? { tags } : {}),
       ...(body.kind === "util" || body.kind === "game" ? { kind: body.kind } : {}),
     };
 
@@ -358,6 +469,18 @@ Deno.serve(async (req) => {
       const imageUrl = bucket.getPublicUrl(path).data.publicUrl + "?v=" + Date.now();
       const { error: saveError } = await db.from("posts").update({ [image.column]: imageUrl }).eq("id", post.id);
       if (saveError) return fail(saveError);
+    }
+
+    if (shots.length) {
+      const saved: string[] = [];
+      for (const [index, bytes] of shots.entries()) {
+        const path = `${post.id}-shot${index}.jpg`;
+        const { error: uploadError } = await bucket.upload(path, bytes!, { contentType: "image/jpeg", upsert: true });
+        if (uploadError) return reply(existing ? 200 : 201, { ok: true, id: post.id, image: false });
+        saved.push(bucket.getPublicUrl(path).data.publicUrl + "?v=" + Date.now());
+      }
+      const { error: shotError } = await db.from("posts").update({ shots: saved }).eq("id", post.id);
+      if (shotError) return fail(shotError);
     }
 
     return reply(existing ? 200 : 201, { ok: true, id: post.id, updated: Boolean(existing) });

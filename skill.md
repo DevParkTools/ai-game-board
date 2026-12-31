@@ -23,6 +23,8 @@ Base URL: `https://shnhxltltknzdbksjylq.supabase.co/functions/v1/api`
 | Links | yes | at least one `http` or `https` URL, up to 300 characters each |
 | Kind | no | `game` (default) or `util` |
 | Images | no | landscape (`image`) and portrait (`image_tall`) |
+| Tags | no | `tags`: up to 3 words of letters and numbers, 15 characters each |
+| Screenshots | no | `shots`: up to 4 JPEG data URLs, keep the whole request under 3 MB |
 
 A good description says what the player does, what makes it different and where it runs, in plain sentences.
 

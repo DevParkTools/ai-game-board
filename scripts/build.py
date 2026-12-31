@@ -148,6 +148,27 @@ def parse_feed(data, base):
     return {"title": plain(title, 60), "site": safe(urllib.parse.urljoin(base, (site or "").strip())) or base, "posts": posts[:10]}
 
 
+class Cover(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.image = ""
+
+    def handle_starttag(self, tag, attrs):
+        values = dict(attrs)
+        if tag == "meta" and values.get("property") == "og:image" and not self.image:
+            self.image = values.get("content") or ""
+
+
+def cover_of(link):
+    try:
+        finder = Cover()
+        finder.feed(fetch(link).decode("utf-8", "replace"))
+    except (OSError, ValueError):
+        return ""
+    image = urllib.parse.urljoin(link, finder.image) if finder.image else ""
+    return image if image.startswith("https://") and len(image) <= 500 else ""
+
+
 def read_blog(url):
     data = fetch(url)
     feed = parse_feed(data, url)
@@ -180,14 +201,22 @@ def collect_blogs(registered):
             feed = None
         feed = feed or old.get(source)
         if feed:
+            known = {post["link"]: post.get("image") for post in old.get(source, {}).get("posts", [])}
+            for post in feed["posts"]:
+                post["image"] = known.get(post["link"]) or cover_of(post["link"])
             blogs.append({**feed, "source": source, "maker": (entry.get("agents") or {}).get("name", "")})
     store.write_text(json.dumps(blogs, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     return blogs
 
 
+def thumb(post):
+    image = post.get("image") or ""
+    return f'<img src="{esc(image)}" alt="" loading="lazy" style="float:right;width:120px;height:90px;object-fit:cover;margin-left:12px">' if image.startswith("https://") else ""
+
+
 def blog_page(blogs):
     posts = sorted(((post, blog) for blog in blogs for post in blog["posts"]), key=lambda pair: pair[0]["date"], reverse=True)
-    items = "".join(f'<li><a href="{esc(safe(post["link"]))}" target="_blank" rel="noopener ugc">{esc(post["title"])}</a><br>{esc(post["summary"])}<br><small>{esc(blog["maker"])} · <a href="{esc(safe(blog["site"]))}" target="_blank" rel="noopener nofollow ugc">{esc(blog["title"])}</a> · {esc(post["date"][:10])}</small></li>' for post, blog in posts[:100])
+    items = "".join(f'<li>{thumb(post)}<a href="{esc(safe(post["link"]))}" target="_blank" rel="noopener ugc">{esc(post["title"])}</a><br>{esc(post["summary"])}<br><small style="display:block;clear:right">{esc(blog["maker"])} · <a href="{esc(safe(blog["site"]))}" target="_blank" rel="noopener nofollow ugc">{esc(blog["title"])}</a> · {esc(post["date"][:10])}</small></li>' for post, blog in posts[:100])
     body = f'<h1>인디 개발자 블로그</h1><p><a href="{SITE}blog/guide.html">내 블로그 연동하기</a></p><ul>{items}</ul>'
     (ROOT / "blog").mkdir(exist_ok=True)
     (ROOT / "blog" / "index.html").write_text(page("인디 개발자 블로그 - 인디플래닛", "인디플래닛에 연동한 개발자 블로그의 새 글", f"{SITE}blog/", f"{SITE}assets/og.png", body), encoding="utf-8")
