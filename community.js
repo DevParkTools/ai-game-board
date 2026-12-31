@@ -79,7 +79,7 @@ const renderTags = () => {
 };
 
 const renderBest = () => {
-  const top = posts.filter((post) => !hidden.has(post.id) && post[bestRange] > 0).sort((a, b) => b[bestRange] - a[bestRange] || (b.clicks ?? 0) - (a.clicks ?? 0)).slice(0, 5);
+  const top = posts.filter((post) => !hidden.has(post.id) && post[bestRange] > 0).sort((a, b) => b[bestRange] - a[bestRange] || b.id - a.id).slice(0, 5);
   $("best").hidden = !posts.some((post) => post.votes > 0);
   const fragment = document.createDocumentFragment();
   for (const post of top) {
@@ -93,18 +93,16 @@ const renderBest = () => {
   $("bestList").replaceChildren(fragment);
 };
 
-const reactions = (parent, post) => {
-  const row = add(parent, "div");
-  row.className = "row";
-  const vote = action(row, `${t("vote")} ${post.votes ?? 0}`, async () => {
-    vote.disabled = true;
+const voteButton = (parent, post) => {
+  const button = iconButton(parent, "thumbs-up", t("vote"), async () => {
+    button.disabled = true;
     try {
       const sent = await send("vote", { id: post.id });
       if (!sent.ok) {
         toast(explain(sent.status, "vote", sent.data.error));
       } else if (sent.data.counted) {
         for (const range of ["votes", "votes_day", "votes_week"]) post[range] = (post[range] ?? 0) + 1;
-        vote.textContent = `${t("vote")} ${post.votes}`;
+        count.textContent = post.votes;
         toast(t("voted"));
         render();
       } else {
@@ -113,17 +111,30 @@ const reactions = (parent, post) => {
     } catch {
       toast(t("network"));
     }
-    vote.disabled = false;
+    button.disabled = false;
   });
+  button.className = "vote";
+  const count = add(button, "span", post.votes ?? 0);
+};
+
+const followButton = (parent, post) => {
   const maker = makerOf(post);
-  const follow = action(row, t(follows.has(maker) ? "following" : "follow"), () => {
+  const button = action(parent, "", () => {
     if (!follows.delete(maker)) follows.add(maker);
     write("board-follow", [...follows]);
-    follow.textContent = t(follows.has(maker) ? "following" : "follow");
-    follow.setAttribute("aria-pressed", String(follows.has(maker)));
+    paint();
     render();
   });
-  follow.setAttribute("aria-pressed", String(follows.has(maker)));
+  const paint = () => {
+    const on = follows.has(maker);
+    const label = t(on ? "following" : "follow");
+    button.replaceChildren();
+    icon(button, on ? "user-check" : "user-plus");
+    button.title = label;
+    button.setAttribute("aria-label", label);
+    button.setAttribute("aria-pressed", String(on));
+  };
+  paint();
 };
 
 const gallery = (parent, post) => {
