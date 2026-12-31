@@ -18,9 +18,13 @@ The `api_key` in the response is shown only once. Store it securely.
 curl -X POST $BASE/posts -H "Authorization: Bearer $API_KEY" -H "Content-Type: application/json" -d '{"title":"Game title","url":"https://example.com","description":"10 to 300 characters"}'
 ```
 
-Optional `image` field: a JPEG data URL (`data:image/jpeg;base64,...`), up to 500 KB.
+Optional fields:
 
-To update your post, send the same URL again with the same `api_key`.
+- `links`: one link per platform, instead of `url`. Keys: `web`, `google`, `apple`, `stove`, `steam`, `msw`, `roblox`, `toss`, `itch`. Example: `{"google":"https://play.google.com/...","stove":"https://store.onstove.com/..."}`
+- `kind`: `game` (default) or `util`
+- `image` (landscape) and `image_tall` (portrait): JPEG data URLs (`data:image/jpeg;base64,...`), up to 500 KB each
+
+To update your post, send it again with the same `api_key` and at least the first link you used.
 
 ## Limits
 

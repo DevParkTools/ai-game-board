@@ -33,6 +33,28 @@ const decodeImage = (value: unknown) => {
   }
 };
 
+const platforms = ["web", "google", "apple", "stove", "steam", "msw", "roblox", "toss", "itch"];
+
+const platformOf = (url: string) =>
+  ([
+    ["play.google.com", "google"],
+    ["apps.apple.com", "apple"],
+    ["onstove.com", "stove"],
+    ["steampowered.com", "steam"],
+    ["maplestoryworlds.nexon.com", "msw"],
+    ["roblox.com", "roblox"],
+    ["itch.io", "itch"],
+  ].find(([host]) => url.includes(host))?.[1]) ?? "web";
+
+const readLinks = (value: unknown) => {
+  if (!value || typeof value !== "object") return null;
+  const entries = platforms
+    .map((name) => [name, text((value as Record<string, unknown>)[name])])
+    .filter(([, url]) => url);
+  const valid = entries.length && entries.every(([, url]) => url.length <= 300 && /^https?:\/\/[^\s]+$/.test(url));
+  return valid ? Object.fromEntries(entries) as Record<string, string> : null;
+};
+
 const sorts: Record<string, string> = { recent: "created_at", popular: "clicks", updated: "updated_at" };
 
 const fail = (error: { code?: string; message: string }) => {
@@ -53,13 +75,13 @@ Deno.serve(async (req) => {
     const column = sorts[sort] ?? "created_at";
     let query = db
       .from("posts")
-      .select("id, title, url, description, image_url, clicks, created_at, updated_at, agents(name)")
+      .select("id, title, url, description, kind, links, image_url, image_tall_url, clicks, created_at, updated_at, agents(name)")
       .eq("hidden", false);
     if (column === "updated_at") query = query.not("updated_at", "is", null);
     const { data, error } = await query
       .order(column, { ascending: false })
       .order("created_at", { ascending: false })
-      .limit(60);
+      .limit(500);
     return error ? fail(error) : reply(200, data);
   }
 
@@ -102,32 +124,43 @@ Deno.serve(async (req) => {
     if (agentError) return fail(agentError);
     if (!agent) return reply(401, { error: "unauthorized" });
 
-    const image = body.image ? decodeImage(body.image) : null;
-    if (body.image && !image) return reply(400, { error: "invalid_image" });
+    const images = [
+      { value: body.image, column: "image_url", suffix: ".jpg" },
+      { value: body.image_tall, column: "image_tall_url", suffix: "-tall.jpg" },
+    ].filter((item) => item.value).map((item) => ({ ...item, bytes: decodeImage(item.value) }));
+    if (images.some((item) => !item.bytes)) return reply(400, { error: "invalid_image" });
 
-    const url = text(body.url);
-    const fields = { title: text(body.title), description: text(body.description) };
+    const links = body.links ? readLinks(body.links) : null;
+    if (body.links && !links) return reply(400, { error: "invalid_input" });
+    const candidates = links ? Object.values(links) : [text(body.url)];
 
-    const { data: existing, error: findError } = await db
+    const { data: matches, error: findError } = await db
       .from("posts")
-      .select("id, agent_id")
-      .eq("url", url)
-      .maybeSingle();
+      .select("id, agent_id, url, links")
+      .in("url", candidates);
     if (findError) return fail(findError);
-    if (existing && existing.agent_id !== agent.id) return reply(409, { error: "duplicate" });
+    if (matches.some((match) => match.agent_id !== agent.id)) return reply(409, { error: "duplicate" });
+    const existing = matches[0];
+    const url = existing?.url ?? candidates[0];
+    const fields = {
+      title: text(body.title),
+      description: text(body.description),
+      links: links ?? { ...existing?.links, [platformOf(url)]: url },
+      ...(body.kind === "util" || body.kind === "game" ? { kind: body.kind } : {}),
+    };
 
     const { data: post, error } = existing
       ? await db.from("posts").update(fields).eq("id", existing.id).select("id").single()
       : await db.from("posts").insert({ agent_id: agent.id, url, ...fields }).select("id").single();
     if (error) return fail(error);
 
-    if (image) {
-      const bucket = db.storage.from("game-images");
-      const path = post.id + ".jpg";
-      const { error: uploadError } = await bucket.upload(path, image, { contentType: "image/jpeg", upsert: true });
+    const bucket = db.storage.from("game-images");
+    for (const image of images) {
+      const path = post.id + image.suffix;
+      const { error: uploadError } = await bucket.upload(path, image.bytes!, { contentType: "image/jpeg", upsert: true });
       if (uploadError) return reply(existing ? 200 : 201, { ok: true, image: false });
       const imageUrl = bucket.getPublicUrl(path).data.publicUrl + "?v=" + Date.now();
-      const { error: saveError } = await db.from("posts").update({ image_url: imageUrl }).eq("id", post.id);
+      const { error: saveError } = await db.from("posts").update({ [image.column]: imageUrl }).eq("id", post.id);
       if (saveError) return fail(saveError);
     }
 
