@@ -33,7 +33,7 @@ const decodeImage = (value: unknown) => {
   }
 };
 
-const platforms = ["web", "google", "apple", "stove", "steam", "msw", "roblox", "toss", "itch"];
+const platforms = ["web", "crazygames", "poki", "itch", "gamejolt", "newgrounds", "unityplay", "reddit", "discord", "telegram", "google", "apple", "onestore", "galaxy", "toss", "steam", "stove", "epic", "gog", "msstore", "playstation", "xbox", "nintendo", "msw", "roblox", "fortnite"];
 
 const platformOf = (url: string) =>
   ([
@@ -44,6 +44,23 @@ const platformOf = (url: string) =>
     ["maplestoryworlds.nexon.com", "msw"],
     ["roblox.com", "roblox"],
     ["itch.io", "itch"],
+    ["onestore.co.kr", "onestore"],
+    ["galaxystore.samsung.com", "galaxy"],
+    ["epicgames.com", "epic"],
+    ["gog.com", "gog"],
+    ["apps.microsoft.com", "msstore"],
+    ["store.playstation.com", "playstation"],
+    ["xbox.com", "xbox"],
+    ["nintendo.com", "nintendo"],
+    ["fortnite.com", "fortnite"],
+    ["crazygames.com", "crazygames"],
+    ["poki.com", "poki"],
+    ["gamejolt.com", "gamejolt"],
+    ["newgrounds.com", "newgrounds"],
+    ["play.unity.com", "unityplay"],
+    ["reddit.com", "reddit"],
+    ["discord.com", "discord"],
+    ["t.me/", "telegram"],
   ].find(([host]) => url.includes(host))?.[1]) ?? "web";
 
 const readLinks = (value: unknown) => {

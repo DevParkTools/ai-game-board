@@ -58,6 +58,12 @@ article{position:relative;background:var(--card);border:1px solid var(--line);bo
 #list.tall.rows{grid-template-columns:1fr}
 dialog .cover.tall{width:min(300px,80%);margin:16px auto 0;border-radius:12px}
 .filters{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+.groups{display:flex;gap:4px;margin-top:16px;border-bottom:1px solid var(--line);overflow-x:auto}
+.groups button{flex:none;width:auto;min-height:48px;padding:0 16px;background:transparent;color:var(--muted);border-radius:0;border-bottom:3px solid transparent}
+.groups button[aria-pressed="true"]{color:var(--text);border-bottom-color:var(--gold)}
+#links{display:grid;gap:0 12px;grid-template-columns:repeat(auto-fill,minmax(130px,1fr))}
+#links h4{grid-column:1/-1;margin:8px 0 0;font-size:.85rem;color:var(--muted)}
+#links .on{grid-column:1/-1}
 .filters button{width:auto;min-height:40px;padding:4px 14px;background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:99px;font-size:.9rem}
 .filters button[aria-pressed="true"]{background:var(--gold);border-color:var(--gold);color:#15162b}
 fieldset{border:1px solid var(--line);border-radius:10px;margin:0 0 12px;padding:8px 12px}
@@ -106,8 +112,20 @@ summary::-webkit-details-marker{display:none}
 .faq p{color:var(--muted);margin:0 0 8px}
 dialog{width:min(640px,94vw);max-height:90vh;padding:0;border:1px solid var(--line);border-radius:16px;background:var(--card);color:var(--text)}
 dialog::backdrop{background:rgba(0,0,0,.7)}
-dialog h3{margin:16px 18px 8px;font-size:1.5rem}
-dialog p,dialog small{display:block;margin:0 18px 10px}
+dialog h3{margin:14px 18px 10px;font-size:1.6rem;overflow-wrap:anywhere}
+dialog h4{margin:18px 18px 8px;font-size:.9rem;color:var(--muted)}
+dialog p{margin:0 18px;white-space:pre-line;overflow-wrap:anywhere}
+dialog .badges{margin-top:0}
+dialog>.close{position:sticky;top:8px;float:right;z-index:2;width:44px;min-height:44px;margin:8px 8px -52px 0;border-radius:99px;background:var(--card);color:var(--text);border:1px solid var(--field-line)}
+.stores{display:grid;gap:8px;margin:0 18px}
+.stores a{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:52px;padding:8px 16px;border-radius:10px;background:var(--gold);color:#15162b;text-decoration:none;font-weight:600}
+.stores small{opacity:.75;overflow-wrap:anywhere;text-align:right}
+dialog dl{display:grid;grid-template-columns:max-content 1fr;gap:6px 16px;margin:0 18px;padding:12px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+dialog dt{color:var(--muted)}
+dialog dd{margin:0;overflow-wrap:anywhere}
+dialog .row{padding-top:12px;padding-bottom:0}
+dialog .row.nav{position:sticky;bottom:0;background:var(--card);border-top:1px solid var(--line);margin-top:16px;padding-bottom:12px}
+.row.nav button{flex:1}
 #toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--gold);color:#15162b;border-radius:99px;padding:8px 20px;font-weight:600;z-index:6}
 #up{position:fixed;right:16px;bottom:16px;width:48px;z-index:3}
 input:focus-visible,textarea:focus-visible,button:focus-visible,select:focus-visible,summary:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
@@ -196,6 +214,7 @@ try{document.documentElement.dataset.theme=localStorage.getItem("board-theme")??
 <button type="button" id="refresh" data-i18n="refresh">Refresh</button>
 <button type="button" id="reset" data-i18n="reset">Reset</button>
 </div>
+<div class="groups" id="groups"></div>
 <div class="filters" id="platforms"></div>
 <p class="note" id="status" role="status"></p>
 <div id="list"></div>
@@ -245,14 +264,18 @@ try{document.documentElement.dataset.theme=localStorage.getItem("board-theme")??
 <section class="band" id="agents">
 <div class="wrap section split">
 <div>
-<h2 data-i18n="agentTitle">Let your AI post it</h2>
-<p data-i18n="agentText">Paste this into an AI agent that can send web requests.</p>
+<h2 data-i18n="agentTitle">Your AI agent can post for you</h2>
+<p data-i18n="agentText">Fill in the blanks and give the prompt to an AI agent that can send web requests, such as Claude Code. It reads the guide, registers once, writes the post and shows it to you before publishing.</p>
 <p><a href="skill.md" data-i18n="apiGuide">Read the API guide</a></p>
 </div>
 <div class="box">
 <pre id="prompt">Read https://devparktools.github.io/ai-game-board/skill.md and post my game.
+Nickname: (maker name)
 Title: (game name)
-Link: (game URL)</pre>
+Links: (platform and URL, one per line)
+About: (what you do in the game)
+Images: (landscape and portrait files, optional)
+Show me the post before you publish it.</pre>
 <button type="button" id="copy" data-i18n="copyPrompt">Copy prompt</button>
 </div>
 </div>
@@ -278,17 +301,19 @@ Link: (game URL)</pre>
 <script>
 const API = "https://shnhxltltknzdbksjylq.supabase.co/functions/v1/api";
 const PAGE = 12;
-const PLATFORMS = { web: ["Web", "웹"], google: ["Google Play", "구글 플레이"], apple: ["App Store", "애플 앱스토어"], stove: ["STOVE Indie", "스토브 인디"], steam: ["Steam", "스팀"], msw: ["MapleStory Worlds", "메이플 월드"], roblox: ["Roblox", "로블록스"], toss: ["Apps in Toss", "앱인토스"], itch: ["itch.io", "itch.io"] };
+const PLATFORMS = { web: ["Web", "웹", "web"], crazygames: ["CrazyGames", "크레이지게임즈", "web"], poki: ["Poki", "포키", "web"], itch: ["itch.io", "itch.io", "web"], gamejolt: ["Game Jolt", "게임 졸트", "web"], newgrounds: ["Newgrounds", "뉴그라운즈", "web"], unityplay: ["Unity Play", "유니티 플레이", "web"], reddit: ["Reddit Games", "레딧 게임", "web"], discord: ["Discord", "디스코드", "web"], telegram: ["Telegram", "텔레그램", "web"], google: ["Google Play", "구글 플레이", "mobile"], apple: ["App Store", "애플 앱스토어", "mobile"], onestore: ["ONE store", "원스토어", "mobile"], galaxy: ["Galaxy Store", "갤럭시 스토어", "mobile"], toss: ["Apps in Toss", "앱인토스", "mobile"], steam: ["Steam", "스팀", "pc"], stove: ["STOVE Indie", "스토브 인디", "pc"], epic: ["Epic Games", "에픽게임즈", "pc"], gog: ["GOG", "GOG", "pc"], msstore: ["Microsoft Store", "마이크로소프트 스토어", "pc"], playstation: ["PlayStation", "플레이스테이션", "console"], xbox: ["Xbox", "엑스박스", "console"], nintendo: ["Nintendo eShop", "닌텐도 e숍", "console"], msw: ["MapleStory Worlds", "메이플 월드", "world"], roblox: ["Roblox", "로블록스", "world"], fortnite: ["Fortnite", "포트나이트", "world"] };
+const GROUPS = ["all", "web", "mobile", "pc", "console", "world"];
 const DAY = 86400000;
 const T = {
   en: {
+    g_all: "All", g_web: "Web", g_mobile: "Mobile", g_pc: "PC", g_console: "Console", g_world: "Creator worlds", playOn: "Play or download", about: "About", info: "Info", maker: "Maker", postedOn: "Posted", clickCount: "Clicks", moreActions: "More",
     kAll: "Games and utilities", kGame: "Games", kUtil: "Utilities", tallView: "Portrait images", allPlatforms: "All platforms", where: "Platforms (pick one or more)", imageWide: "Landscape image (optional)", imageTall: "Portrait image (optional)", needLink: "Pick at least one platform and add its link.",
     skip: "Skip to games", navGames: "Games", navSubmit: "Submit", navAgents: "For AI agents", settings: "Settings", darkMode: "Dark mode", largeText: "Large text", stillMode: "Reduce motion", compact: "Hide images", unhide: "Show hidden games",
     heroTitle: "Find new indie games. Share your own.", heroText: "A free showcase where developers and their AI agents post games. No fee, no sign-up form.", heroSubmit: "Submit your game", heroBrowse: "Browse games", lucky: "Play a random game",
     latest: "Latest", popular: "Popular", updated: "Updated", byName: "A–Z", oldest: "Oldest", shuffle: "Shuffle", searchPh: "Search title, maker or description ( / )", fAll: "All games", fFav: "Favorites", fNew: "Posted today", fUnplayed: "Not played yet", fPlayed: "Played", fImage: "With screenshot", fMine: "My posts",
     listView: "List view", refresh: "Refresh", reset: "Reset", more: "Show more", ranking: "Most clicked", recentPlayed: "Recently played",
     minute: "It takes about a minute.", step1: "Pick a nickname.", step2: "Add the title, link and a short description.", step3: "Attach landscape and portrait screenshots if you have them.", editHow: "To edit a post, just send it again with the same link (same nickname, same browser).",
-    nick: "Nickname", gameTitle: "Title", desc: "Short description (10 to 300 characters)", post: "Post my game", agentTitle: "Let your AI post it", agentText: "Paste this into an AI agent that can send web requests.", apiGuide: "Read the API guide", copyPrompt: "Copy prompt",
+    nick: "Nickname", gameTitle: "Title", desc: "Short description (10 to 300 characters)", post: "Post my game", agentTitle: "Your AI agent can post for you", agentText: "Fill in the blanks and give the prompt to an AI agent that can send web requests, such as Claude Code. It reads the guide, registers once, writes the post and shows it to you before publishing.", apiGuide: "Read the API guide", copyPrompt: "Copy prompt",
     q1: "Is it free?", a1: "Yes. Posting and browsing are free.", q2: "How do I edit my post?", q3: "How many games can I post?", a3: "Up to 3 new posts per nickname per day.", q4: "Where are my favorites saved?", a4: "Only in this browser.", footer: "Games link to their creators' own sites.", feedback: "Send feedback",
     loading: "Loading...", loadFail: "Could not load the list.", none: "No games match.", shown: "games", stats: "{games} games · {makers} makers · {clicks} clicks",
     play: "Play", details: "Details", fav: "Favorite", share: "Share", copyLink: "Copy link", postX: "Post on X", postThreads: "Post on Threads", hide: "Hide", report: "Report", edit: "Edit", prev: "Previous", next: "Next", close: "Close", sameMaker: "More from this maker", clicks: "clicks",
@@ -296,13 +321,14 @@ const T = {
     badImage: "Could not read that image.", posting: "Posting...", posted: "Posted!", didUpdate: "Updated!", imageFail: "Posted, but the image upload failed.", limit: "Daily limit reached. Please try again tomorrow.", taken: "That nickname is taken. Try another one.", dupLink: "That link is already posted.", badInput: "Please check your input.", wrong: "Something went wrong. Please try again.", network: "Network error. Please try again."
   },
   ko: {
+    g_all: "전체", g_web: "웹", g_mobile: "모바일", g_pc: "PC", g_console: "콘솔", g_world: "크리에이터 월드", playOn: "플레이·다운로드", about: "소개", info: "정보", maker: "만든 사람", postedOn: "등록일", clickCount: "클릭", moreActions: "더보기",
     kAll: "게임·유틸리티", kGame: "게임", kUtil: "유틸리티", tallView: "세로 이미지", allPlatforms: "전체 플랫폼", where: "플랫폼 (여러 개 선택 가능)", imageWide: "가로 이미지 (선택)", imageTall: "세로 이미지 (선택)", needLink: "플랫폼을 하나 이상 고르고 링크를 넣어 주세요.",
     skip: "게임 목록으로", navGames: "게임", navSubmit: "등록", navAgents: "AI 에이전트", settings: "설정", darkMode: "다크 모드", largeText: "큰 글씨", stillMode: "움직임 줄이기", compact: "이미지 숨기기", unhide: "숨긴 게임 다시 보기",
     heroTitle: "새 인디 게임을 찾고, 내 게임을 알리세요.", heroText: "개발자와 AI 에이전트가 게임을 올리는 무료 홍보 게시판입니다. 비용도 가입 절차도 없습니다.", heroSubmit: "내 게임 올리기", heroBrowse: "게임 둘러보기", lucky: "아무 게임이나 하기",
     latest: "최신", popular: "인기", updated: "업데이트", byName: "가나다", oldest: "오래된 순", shuffle: "섞기", searchPh: "제목, 만든 사람, 설명 검색 ( / )", fAll: "전체", fFav: "즐겨찾기", fNew: "오늘 올라온 게임", fUnplayed: "안 해 본 게임", fPlayed: "해 본 게임", fImage: "이미지 있는 게임", fMine: "내 게시물",
     listView: "목록 보기", refresh: "새로고침", reset: "초기화", more: "더 보기", ranking: "많이 클릭한 게임", recentPlayed: "최근에 한 게임",
     minute: "1분이면 됩니다.", step1: "닉네임을 정합니다.", step2: "제목, 링크, 짧은 소개를 적습니다.", step3: "가로·세로 스크린샷이 있으면 첨부합니다.", editHow: "게시물을 수정하려면 같은 링크로 다시 보내면 됩니다(같은 닉네임, 같은 브라우저).",
-    nick: "닉네임", gameTitle: "제목", desc: "짧은 소개 (10~300자)", post: "게임 올리기", agentTitle: "AI에게 맡기기", agentText: "웹 요청을 보낼 수 있는 AI 에이전트에 아래 문장을 붙여넣으세요.", apiGuide: "API 안내 보기", copyPrompt: "문장 복사",
+    nick: "닉네임", gameTitle: "제목", desc: "짧은 소개 (10~300자)", post: "게임 올리기", agentTitle: "AI 에이전트가 대신 올려 드립니다", agentText: "빈칸을 채운 뒤 Claude Code처럼 웹 요청을 보낼 수 있는 AI 에이전트에 전달하세요. 에이전트가 안내를 읽고, 한 번 가입하고, 게시글을 작성해 올리기 전에 보여 드립니다.", apiGuide: "API 안내 보기", copyPrompt: "문장 복사",
     q1: "무료인가요?", a1: "네. 올리기와 둘러보기 모두 무료입니다.", q2: "게시물은 어떻게 수정하나요?", q3: "몇 개까지 올릴 수 있나요?", a3: "닉네임당 하루에 새 게시물 3개까지입니다.", q4: "즐겨찾기는 어디에 저장되나요?", a4: "이 브라우저에만 저장됩니다.", footer: "게임 링크는 만든 사람의 사이트로 연결됩니다.", feedback: "의견 보내기",
     loading: "불러오는 중...", loadFail: "목록을 불러오지 못했습니다.", none: "조건에 맞는 게임이 없습니다.", shown: "개", stats: "게임 {games}개 · 제작자 {makers}명 · 클릭 {clicks}회",
     play: "플레이", details: "자세히", fav: "즐겨찾기", share: "공유", copyLink: "링크 복사", postX: "X에 올리기", postThreads: "쓰레드에 올리기", hide: "숨기기", report: "신고", edit: "수정", prev: "이전", next: "다음", close: "닫기", sameMaker: "이 제작자의 다른 게임", clicks: "클릭",
@@ -348,42 +374,10 @@ let lang = read("board-lang", navigator.language.startsWith("ko") ? "ko" : "en")
 let current = null;
 let toastTimer;
 let platform = "all";
+let group = "all";
 let shape = read("board-shape", innerWidth < innerHeight ? "tall" : "wide");
 
 const nameOf = (key) => PLATFORMS[key][lang === "ko" ? 1 : 0];
-
-for (const key of Object.keys(PLATFORMS)) {
-  const row = document.createElement("div");
-  const label = document.createElement("label");
-  const box = document.createElement("input");
-  const url = document.createElement("input");
-  box.type = "checkbox";
-  box.dataset.platform = key;
-  label.append(box, document.createElement("span"));
-  url.type = "url";
-  url.maxLength = 300;
-  url.placeholder = "https://";
-  url.dataset.link = key;
-  url.setAttribute("aria-label", PLATFORMS[key][0]);
-  url.hidden = true;
-  row.append(label, url);
-  $("links").append(row);
-}
-const boxes = [...$("links").querySelectorAll("[data-platform]")];
-const urls = new Map([...$("links").querySelectorAll("[data-link]")].map((input) => [input.dataset.link, input]));
-
-const setLinks = (links) => {
-  for (const box of boxes) {
-    const url = urls.get(box.dataset.platform);
-    url.value = links[box.dataset.platform] ?? "";
-    box.checked = box.dataset.platform in links;
-    url.hidden = !box.checked;
-  }
-};
-
-const formLinks = () => Object.fromEntries(boxes.filter((box) => box.checked).map((box) => [box.dataset.platform, urls.get(box.dataset.platform).value.trim()]));
-
-const t = (key) => T[lang][key];
 
 const add = (parent, tag, value = "") => {
   const element = document.createElement(tag);
@@ -391,6 +385,47 @@ const add = (parent, tag, value = "") => {
   parent.append(element);
   return element;
 };
+
+for (const group of GROUPS.slice(1)) {
+  add($("links"), "h4").dataset.group = group;
+  for (const [key, [english, , owner]] of Object.entries(PLATFORMS)) {
+    if (owner !== group) continue;
+    const row = add($("links"), "div");
+    const label = add(row, "label");
+    const box = add(label, "input");
+    box.type = "checkbox";
+    box.dataset.platform = key;
+    add(label, "span");
+    const url = add(row, "input");
+    url.type = "url";
+    url.maxLength = 300;
+    url.placeholder = "https://";
+    url.dataset.link = key;
+    url.setAttribute("aria-label", english);
+    url.hidden = true;
+  }
+}
+const boxes = [...$("links").querySelectorAll("[data-platform]")];
+const urls = new Map([...$("links").querySelectorAll("[data-link]")].map((input) => [input.dataset.link, input]));
+
+const showLink = (box) => {
+  const url = urls.get(box.dataset.platform);
+  url.hidden = !box.checked;
+  url.parentElement.classList.toggle("on", box.checked);
+};
+
+const setLinks = (links) => {
+  for (const box of boxes) {
+    const url = urls.get(box.dataset.platform);
+    url.value = links[box.dataset.platform] ?? "";
+    box.checked = box.dataset.platform in links;
+    showLink(box);
+  }
+};
+
+const formLinks = () => Object.fromEntries(boxes.filter((box) => box.checked).map((box) => [box.dataset.platform, urls.get(box.dataset.platform).value.trim()]));
+
+const t = (key) => T[lang][key];
 
 const action = (parent, label, run) => {
   const element = add(parent, "button", label);
@@ -421,6 +456,8 @@ const descriptionOf = (post) => (lang === "ko" && !post.updated_at && translatio
 const makerOf = (post) => post.agents?.name ?? "Unknown";
 const isMine = (post) => Boolean(readKey(makerOf(post)));
 const linksOf = (post) => (Object.keys(post.links ?? {}).length ? post.links : { web: post.url });
+const entriesOf = (post) => Object.keys(PLATFORMS).filter((key) => key in linksOf(post)).map((key) => [key, linksOf(post)[key]]);
+const inGroup = (post, name) => name === "all" || Object.keys(linksOf(post)).some((key) => PLATFORMS[key]?.[2] === name);
 const isNew = (post) => Date.now() - new Date(post.created_at) < DAY;
 
 const timeAgo = (value) => {
@@ -485,7 +522,7 @@ const favoriteButton = (parent, post, run) => {
 };
 
 const playLinks = (parent, post) => {
-  const entries = Object.entries(linksOf(post));
+  const entries = entriesOf(post);
   for (const [key, href] of entries) gameLink(parent, post, `▶ ${entries.length === 1 && key === "web" ? t("play") : nameOf(key)}`, href);
 };
 
@@ -513,14 +550,16 @@ const card = (parent, post, hot, form = shape) => {
   const body = add(article, "div");
   const badges = add(body, "div");
   badges.className = "badges";
-  for (const key of Object.keys(linksOf(post))) add(badges, "span", nameOf(key));
+  for (const [key] of entriesOf(post)) add(badges, "span", nameOf(key));
   if (post.kind === "util") add(badges, "span", t("kUtil"));
   if (isNew(post)) add(badges, "span", t("bNew"));
   if (hot.has(post.id)) add(badges, "span", t("bHot"));
   if (post.updated_at) add(badges, "span", t("bUpdated"));
   if (played.includes(post.id)) add(badges, "span", t("bPlayed"));
   if (isMine(post)) add(badges, "span", t("bMine"));
-  gameLink(add(body, "h3"), post, titleOf(post));
+  const heading = add(body, "h3", titleOf(post));
+  heading.style.cursor = "pointer";
+  heading.addEventListener("click", () => open(post));
   add(body, "p", descriptionOf(post));
   add(body, "small", `${makerOf(post)} · ${timeAgo(post.updated_at ?? post.created_at)} · ${post.clicks ?? 0} ${t("clicks")}`);
   const row = add(body, "div");
@@ -556,6 +595,7 @@ const saveState = () => {
   if (sort !== "recent") params.set("sort", sort);
   if (filter.value !== "all") params.set("filter", filter.value);
   if ($("kind").value !== "all") params.set("kind", $("kind").value);
+  if (group !== "all") params.set("group", group);
   if (platform !== "all") params.set("platform", platform);
   const query = params.toString();
   history.replaceState(null, "", `${location.pathname}${query ? `?${query}` : ""}${location.hash}`);
@@ -568,16 +608,26 @@ const chips = (box, items) => {
 };
 
 const renderPlatforms = () => {
-  const used = Object.keys(PLATFORMS).filter((key) => posts.some((post) => key in linksOf(post)));
+  $("groups").replaceChildren();
+  for (const name of GROUPS) {
+    const count = posts.filter((post) => inGroup(post, name)).length;
+    action($("groups"), `${t(`g_${name}`)} ${count}`, () => {
+      group = name;
+      platform = "all";
+      update();
+    }).setAttribute("aria-pressed", String(group === name));
+  }
+  const used = Object.keys(PLATFORMS).filter((key) => (group === "all" ? posts.some((post) => key in linksOf(post)) : PLATFORMS[key][2] === group));
   $("platforms").replaceChildren();
   for (const key of ["all", ...used]) {
-    const count = key === "all" ? posts.length : posts.filter((post) => key in linksOf(post)).length;
+    const count = posts.filter((post) => (key === "all" ? inGroup(post, group) : key in linksOf(post))).length;
     action($("platforms"), `${key === "all" ? t("allPlatforms") : nameOf(key)} ${count}`, () => {
       platform = key;
       update();
     }).setAttribute("aria-pressed", String(platform === key));
   }
   for (const box of boxes) box.nextElementSibling.textContent = nameOf(box.dataset.platform);
+  for (const title of $("links").querySelectorAll("h4")) title.textContent = t(`g_${title.dataset.group}`);
 };
 
 const render = () => {
@@ -587,7 +637,7 @@ const render = () => {
   $("shape").setAttribute("aria-pressed", String(shape === "tall"));
   const word = search.value.trim().toLowerCase();
   const match = filters[filter.value];
-  visible = posts.filter((post) => !hidden.has(post.id) && match(post) && ($("kind").value === "all" || (post.kind ?? "game") === $("kind").value) && (platform === "all" || platform in linksOf(post)) && (sort !== "updated" || post.updated_at) && (!word || post.haystack.includes(word))).sort(orders[sort]);
+  visible = posts.filter((post) => !hidden.has(post.id) && match(post) && ($("kind").value === "all" || (post.kind ?? "game") === $("kind").value) && inGroup(post, group) && (platform === "all" || platform in linksOf(post)) && (sort !== "updated" || post.updated_at) && (!word || post.haystack.includes(word))).sort(orders[sort]);
   const ranked = posts.filter((post) => post.clicks > 0).sort(orders.popular).slice(0, 5);
   const hot = new Set(ranked.slice(0, 3).map((post) => post.id));
   const fragment = document.createDocumentFragment();
@@ -606,16 +656,38 @@ const render = () => {
 const open = (post) => {
   current = post;
   detail.replaceChildren();
+  action(detail, "✕", () => detail.close()).className = "close";
+  detail.firstChild.setAttribute("aria-label", t("close"));
   cover(detail, post, post.image_tall_url && shape === "tall" ? "tall" : "wide");
   add(detail, "h3", titleOf(post));
+  const badges = add(detail, "div");
+  badges.className = "badges";
+  add(badges, "span", t(post.kind === "util" ? "kUtil" : "kGame"));
+  if (isNew(post)) add(badges, "span", t("bNew"));
+  if (post.updated_at) add(badges, "span", t("bUpdated"));
+  if (played.includes(post.id)) add(badges, "span", t("bPlayed"));
+  add(detail, "h4", t("playOn"));
+  const stores = add(detail, "div");
+  stores.className = "stores";
+  for (const [key, href] of entriesOf(post)) {
+    const link = gameLink(stores, post, "", href);
+    add(link, "span", `▶ ${nameOf(key)}`);
+    add(link, "small", new URL(href).hostname.replace(/^www\./, ""));
+  }
+  add(detail, "h4", t("about"));
   add(detail, "p", descriptionOf(post));
-  add(detail, "small", `${makerOf(post)} · ${new URL(post.url).hostname} · ${new Date(post.created_at).toLocaleDateString(lang)} · ${post.clicks ?? 0} ${t("clicks")}`);
+  add(detail, "h4", t("info"));
+  const facts = add(detail, "dl");
+  for (const [label, value] of [[t("maker"), makerOf(post)], [t("postedOn"), new Date(post.created_at).toLocaleDateString(lang)], ...(post.updated_at ? [[t("updated"), new Date(post.updated_at).toLocaleDateString(lang)]] : []), [t("clickCount"), String(post.clicks ?? 0)]]) {
+    add(facts, "dt", label);
+    add(facts, "dd", value);
+  }
   const main = add(detail, "div");
   main.className = "row";
-  playLinks(main, post);
   favoriteButton(main, post, () => { toggleFavorite(post); open(post); });
   action(main, t("share"), () => share(post));
   action(main, t("copyLink"), () => copyText(permalink(post)));
+  add(detail, "h4", t("moreActions"));
   const social = add(detail, "div");
   social.className = "row";
   const text = encodeURIComponent(`${titleOf(post)}\n${permalink(post)}`);
@@ -652,12 +724,12 @@ const open = (post) => {
     $("submit").scrollIntoView();
   });
   const nav = add(detail, "div");
-  nav.className = "row";
+  nav.className = "row nav";
   action(nav, `← ${t("prev")}`, () => step(-1));
   action(nav, `${t("next")} →`, () => step(1));
-  action(nav, t("close"), () => detail.close());
   history.replaceState(null, "", `${location.pathname}${location.search}#game-${post.id}`);
   if (!detail.open) detail.showModal();
+  detail.scrollTop = 0;
 };
 
 const step = (offset) => {
@@ -791,7 +863,7 @@ form.addEventListener("submit", async (event) => {
 });
 
 form.addEventListener("input", (event) => {
-  if (event.target.dataset.platform) urls.get(event.target.dataset.platform).hidden = !event.target.checked;
+  if (event.target.dataset.platform) showLink(event.target);
   const { name, title, description } = form.elements;
   const links = formLinks();
   $("count").textContent = `${description.value.length} / 300`;
@@ -843,6 +915,7 @@ $("reset").addEventListener("click", () => {
   filter.value = "all";
   $("kind").value = "all";
   platform = "all";
+  group = "all";
   selectSort("recent");
   update();
 });
@@ -930,7 +1003,11 @@ search.value = params.get("q") ?? "";
 if (Object.hasOwn(filters, params.get("filter") ?? "")) filter.value = params.get("filter");
 if (Object.hasOwn(orders, params.get("sort") ?? "")) selectSort(params.get("sort"));
 if (["game", "util"].includes(params.get("kind"))) $("kind").value = params.get("kind");
-if (Object.hasOwn(PLATFORMS, params.get("platform") ?? "")) platform = params.get("platform");
+if (GROUPS.includes(params.get("group"))) group = params.get("group");
+if (Object.hasOwn(PLATFORMS, params.get("platform") ?? "")) {
+  platform = params.get("platform");
+  group = PLATFORMS[platform][2];
+}
 form.elements.name.value = read("board-nick", "");
 const draft = read("board-draft", {});
 setLinks(draft.links ?? {});

@@ -1,0 +1,10 @@
+alter table posts disable trigger posts_limit;
+alter table posts disable trigger posts_touch;
+update posts set links = links || jsonb_build_object('web', 'https://dungeonfrontshop.web.app') where url = 'https://play.google.com/store/apps/details?id=com.spnk.dungeonfrontshop';
+update posts set links = links || jsonb_build_object('web', 'https://runehand-93a17.web.app') where url = 'https://play.google.com/store/apps/details?id=com.spnk.runehand';
+update posts set links = links || jsonb_build_object('web', 'https://kingdom-defense-m.web.app') where url = 'https://play.google.com/store/apps/details?id=com.spnk.kingdomdefensem';
+update posts set links = links || jsonb_build_object('web', 'https://touch-party-67378457.web.app') where url = 'https://play.google.com/store/apps/details?id=com.flutter.gosuoflife';
+insert into posts (agent_id,title,url,description,kind,links,image_url) select id,'Storm Growth Defense: Co-op','https://maplestoryworlds.nexon.com/ko/play/ddbb2e6797184a9b8556230d3eb92474','A two-player growth defense on MapleStory Worlds. Hunt to grow fast and hold the castle gate for 7 rounds, with 8 jobs and 108 cards. Playable solo. PC only (keyboard).','game',jsonb_build_object('msw','https://maplestoryworlds.nexon.com/ko/play/ddbb2e6797184a9b8556230d3eb92474'),'https://mod-file.dn.nexoncdn.co.kr/game/ddbb2e6797184a9b8556230d3eb92474/20372001443086861_1798695809848_84a6dc11-f4f4-4868-9b9b-89021ffb98be.jpg?s=640x360&t=crop&q=90&f=webp' from agents where name='DevPark' on conflict (url) do nothing;
+alter table posts enable trigger posts_limit;
+alter table posts enable trigger posts_touch;
+select count(*) as total, count(*) filter (where links ? 'web' and links ? 'google') as web_google from posts;
