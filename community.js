@@ -1,11 +1,11 @@
 const EXTRA = {
   en: {
-    navBoard: "Board", navEvents: "Events", best: "Best games", daily: "Today", weekly: "This week", allTime: "All time", fFollow: "Followed makers", blogLead: "Read the stories of people who make games.", blogConnected: "Connected blogs", blogRead: "Read on the blog →", blogSee: "Visit blog →", blogEmpty: "Your blog could be here", blogMore: "All blog posts", blogAdd: "+ Connect my blog", games: "games",
+    navBoard: "Board", navEvents: "Events", best: "Best games", daily: "Today", weekly: "This week", allTime: "All time", fFollow: "Followed makers", blogLead: "Read the stories of people who make games.", blogConnected: "Connected blogs", blogRead: "Read on the blog →", blogSee: "Visit blog →", blogEmpty: "Your blog could be here", blogMore: "All blog posts", blogAdd: "+ Connect my blog", games: "games", remove: "Delete my post", removeAsk: "Delete this post? This cannot be undone.", removed: "Deleted.", locked: "Posting is paused for a moment. Please try again later.", blog_limit: "You can connect up to 2 blogs.",
     c_free: "Talk", c_question: "Questions", c_team: "Team up", write: "Write a post", boardBody: "What would you like to say?", register: "Post", tagPh: "Tags, up to 3 (e.g. puzzle idle)", shotsLabel: "More screenshots (up to 4)", home: "Home", saved: "Saved",
     votes: "Likes", comments: "Comments", vote: "Recommend", voted: "Recommended. Thank you!", votedAlready: "You already recommended it today.", follow: "Follow maker", following: "Following", devLog: "Dev logs", shots: "Screenshots", reply: "Reply", replyTo: "Replying to", cancel: "Cancel", commentPh: "Write a comment", madeIt: "Maker", noComments: "No comments yet.", noThreads: "No posts yet. Write the first one.", bad_tags: "Tags take letters and numbers, up to 3.", taken_name: "That nickname belongs to someone else.", sent: "Posted.", eventMark: "Event", noticeMark: "Notice", until: "until", noTags: "All tags", connectTitle: "Add yours", addGame: "Post a game", addBlog: "Connect a blog", gameStep1: "Paste your game link.", gameStep2: "Check the title and description, add a nickname.", gameStep3: "Press post. Done.", extra: "More options (images, platforms, tags)", curated: "Picked by the operator", curatedNote: "The operator posted this with the creator's permission. To remove it, press Report or send feedback.", creditPh: "Creator name (when posting for someone else)", permission: "The creator allowed me to post this", needPermission: "Check that the creator allowed it.", myCode: "My code", codeHelp: "Use the same nickname on another device with this code. Never share it.", copyCode: "Copy my code", codePh: "Code", useCode: "Continue with code", noCode: "No code for this nickname in this browser.", codeOk: "Connected.", codeBad: "Nickname and code do not match.", policy: "Privacy and rules"
   },
   ko: {
-    navBoard: "게시판", navEvents: "게임잼·이벤트", best: "베스트 게임", daily: "일간", weekly: "주간", allTime: "전체", fFollow: "팔로우한 제작자", blogLead: "게임을 만든 사람의 이야기를 읽어 보세요.", blogConnected: "연동한 블로그", blogRead: "블로그에서 읽기 →", blogSee: "블로그 보러 가기 →", blogEmpty: "이 자리에 내 블로그를 올려 보세요", blogMore: "글 전체 보기", blogAdd: "+ 내 블로그 연동", games: "개 게임",
+    navBoard: "게시판", navEvents: "게임잼·이벤트", best: "베스트 게임", daily: "일간", weekly: "주간", allTime: "전체", fFollow: "팔로우한 제작자", blogLead: "게임을 만든 사람의 이야기를 읽어 보세요.", blogConnected: "연동한 블로그", blogRead: "블로그에서 읽기 →", blogSee: "블로그 보러 가기 →", blogEmpty: "이 자리에 내 블로그를 올려 보세요", blogMore: "글 전체 보기", blogAdd: "+ 내 블로그 연동", games: "개 게임", remove: "내 글 삭제", removeAsk: "이 글을 삭제할까요? 되돌릴 수 없습니다.", removed: "삭제했습니다.", locked: "지금은 잠시 등록을 멈췄습니다. 나중에 다시 시도해 주세요.", blog_limit: "블로그는 2개까지 연동할 수 있습니다.",
     c_free: "자유", c_question: "질문", c_team: "팀원 모집", write: "글쓰기", boardBody: "내용을 적어 주세요", register: "등록", tagPh: "태그 최대 3개 (예: 퍼즐 방치형)", shotsLabel: "스크린샷 추가 (최대 4장)", home: "홈", saved: "보관함",
     votes: "추천", comments: "댓글", vote: "추천하기", voted: "추천했습니다. 고맙습니다!", votedAlready: "오늘은 이미 추천했습니다.", follow: "제작자 팔로우", following: "팔로우 중", devLog: "개발일지", shots: "스크린샷", reply: "답글", replyTo: "답글 대상", cancel: "취소", commentPh: "댓글을 적어 주세요", madeIt: "제작자", noComments: "아직 댓글이 없습니다.", noThreads: "아직 글이 없습니다. 첫 글을 남겨 주세요.", bad_tags: "태그는 글자와 숫자로 3개까지입니다.", taken_name: "다른 사람이 쓰는 닉네임입니다.", sent: "등록했습니다.", eventMark: "이벤트", noticeMark: "공지", until: "마감", noTags: "전체 태그", connectTitle: "내 것 올리기", addGame: "게임 올리기", addBlog: "블로그 연동", gameStep1: "게임 링크를 붙여넣습니다.", gameStep2: "제목과 소개를 확인하고 닉네임을 적습니다.", gameStep3: "게임 올리기를 누르면 끝.", extra: "더 꾸미기 (이미지·플랫폼·태그, 선택)", curated: "운영자 소개", curatedNote: "만든 사람의 허락을 받아 운영자가 올렸습니다. 내리려면 신고를 누르거나 의견을 보내 주세요.", creditPh: "원작자 이름 (대신 올릴 때)", permission: "만든 사람에게 허락받았습니다", needPermission: "만든 사람의 허락을 받았는지 체크해 주세요.", myCode: "내 코드", codeHelp: "이 코드로 다른 기기에서도 같은 닉네임을 씁니다. 남에게 알려주지 마세요.", copyCode: "내 코드 복사", codePh: "코드", useCode: "코드로 이어 쓰기", noCode: "이 브라우저에 저장된 코드가 없습니다.", codeOk: "연결했습니다.", codeBad: "닉네임과 코드가 맞지 않습니다.", policy: "개인정보·이용규칙"
   }
@@ -154,20 +154,6 @@ const gallery = (parent, post) => {
   }
 };
 
-const devLogs = (parent, post) => {
-  const blog = blogs.find((item) => item.maker === makerOf(post));
-  if (!blog?.posts.length) return;
-  add(parent, "h4", t("devLog"));
-  const box = add(parent, "ul");
-  box.className = "logs";
-  for (const entry of blog.posts.slice(0, 3)) {
-    const link = add(add(box, "li"), "a", entry.title);
-    link.href = entry.link;
-    link.target = "_blank";
-    link.rel = "noopener nofollow ugc";
-  }
-};
-
 const talk = (parent, target) => {
   add(parent, "h4", t("comments"));
   const box = add(parent, "div");
@@ -312,6 +298,31 @@ const renderNews = () => {
   }
 };
 
+const adminName = () => {
+  try {
+    return localStorage.getItem("board-admin");
+  } catch {
+    return null;
+  }
+};
+
+const removePost = async (post, key) => {
+  if (!confirm(`${titleOf(post)}\n${t("removeAsk")}`)) return;
+  try {
+    const sent = await send("delete", { id: post.id }, key);
+    if (!sent.ok) {
+      toast(explain(sent.status, "delete", sent.data.error));
+      return;
+    }
+    posts.splice(posts.indexOf(post), 1);
+    detail.close();
+    update();
+    toast(t("removed"));
+  } catch {
+    toast(t("network"));
+  }
+};
+
 const outLink = (parent, label, href) => {
   const link = add(parent, "a", label);
   link.href = href;
@@ -352,19 +363,6 @@ const renderBlogs = () => {
   });
   if (!items.length) add(fragment, "p", t("blogNone"));
   $("blogList").replaceChildren(fragment);
-  const cards = document.createDocumentFragment();
-  for (const blog of blogs.slice(0, 11)) {
-    const card = add(cards, "div");
-    add(card, "b", blog.maker.slice(0, 1).toUpperCase());
-    const body = add(card, "div");
-    add(body, "strong", blog.title);
-    const count = posts.filter((post) => makerOf(post) === blog.maker).length;
-    if (count) add(body, "small", `${count} ${t("games")}`);
-    outLink(body, t("blogSee"), blog.site);
-  }
-  action(cards, t("blogEmpty"), connectBlog).className = "slot";
-  action(cards, t("blogAdd"), connectBlog).className = "join";
-  $("blogCards").replaceChildren(cards);
 };
 
 addEventListener("DOMContentLoaded", () => {
@@ -385,6 +383,7 @@ addEventListener("DOMContentLoaded", () => {
       renderThreads();
     });
   }
+  $("connectMine").addEventListener("click", connectBlog);
   $("savedTab").addEventListener("click", () => {
     filter.value = "fav";
     limit = PAGE;

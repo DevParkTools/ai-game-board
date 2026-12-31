@@ -192,6 +192,81 @@ const allow = async (key: string, max: number, seconds: number) => {
   return data !== false;
 };
 
+const hits = new Map<string, number>();
+let windowStart = Date.now();
+
+const flooding = (ip: string) => {
+  const now = Date.now();
+  if (now - windowStart > 60000 || hits.size > 5000) {
+    hits.clear();
+    windowStart = now;
+  }
+  const count = (hits.get(ip) ?? 0) + 1;
+  hits.set(ip, count);
+  return count > 120;
+};
+
+const cache = new Map<string, { until: number; body: string }>();
+
+const cached = async (key: string, load: () => Promise<Response>) => {
+  const saved = cache.get(key);
+  if (saved && saved.until > Date.now()) return new Response(saved.body, { headers });
+  const response = await load();
+  if (response.status !== 200) return response;
+  const body = await response.text();
+  cache.set(key, { until: Date.now() + 15000, body });
+  return new Response(body, { headers });
+};
+
+let lock = { until: 0, value: false };
+
+const isLocked = async () => {
+  if (lock.until > Date.now()) return lock.value;
+  const { data, error } = await db.from("settings").select("locked").eq("id", 1).maybeSingle();
+  if (error) console.error(error);
+  lock = { until: Date.now() + 15000, value: Boolean(data?.locked) };
+  return lock.value;
+};
+
+const allowAll = async (limits: [string, number, number][]) => {
+  for (const [key, max, seconds] of limits) {
+    if (!(await allow(key, max, seconds))) return false;
+  }
+  return true;
+};
+
+const purge = async (name: string) => {
+  const { data: target, error } = await db.from("agents").select("ip_hash").eq("name", name).eq("is_admin", false).maybeSingle();
+  if (error) return fail(error);
+  const written = await Promise.all(["comments", "threads"].map((table) => db.from(table).select("ip_hash").eq("name", name).limit(100)));
+  const writeError = written.find((result) => result.error)?.error;
+  if (writeError) return fail(writeError);
+  const addresses = [...new Set([target?.ip_hash, ...written.flatMap((result) => result.data!.map((row) => row.ip_hash))].filter(Boolean))] as string[];
+  if (!addresses.length) return reply(404, { error: "not_found" });
+  const { data: agents, error: banError } = await db.from("agents").update({ banned: true }).in("ip_hash", addresses).eq("is_admin", false).select("id");
+  if (banError) return fail(banError);
+  const results = await Promise.all([
+    db.from("posts").update({ hidden: true }).in("agent_id", agents.map((agent) => agent.id)),
+    db.from("comments").update({ hidden: true }).in("ip_hash", addresses),
+    db.from("threads").update({ hidden: true }).in("ip_hash", addresses),
+  ]);
+  const hideError = results.find((result) => result.error)?.error;
+  return hideError ? fail(hideError) : reply(200, { ok: true, banned: agents.length });
+};
+
+const removePost = async (id: number, agentId: string, isAdmin: boolean) => {
+  const { data: post, error } = await db.from("posts").select("agent_id").eq("id", id).maybeSingle();
+  if (error) return fail(error);
+  if (!post) return reply(404, { error: "not_found" });
+  if (post.agent_id !== agentId && !isAdmin) return reply(403, { error: "forbidden" });
+  const { error: deleteError } = await db.from("posts").delete().eq("id", id);
+  if (deleteError) return fail(deleteError);
+  const files = [".jpg", "-tall.jpg", "-shot0.jpg", "-shot1.jpg", "-shot2.jpg", "-shot3.jpg"].map((suffix) => id + suffix);
+  const { error: fileError } = await db.storage.from("game-images").remove(files);
+  if (fileError) console.error(fileError);
+  return reply(200, { ok: true });
+};
+
 const sorts: Record<string, string> = { recent: "created_at", popular: "clicks", updated: "updated_at" };
 
 const readTags = (value: unknown) => {
@@ -271,6 +346,13 @@ const moderation = async () => {
 const admin = async (body: Record<string, unknown>) => {
   const action = text(body.action);
   if (action === "list") return moderation();
+  if (action === "purge") return purge(text(body.name));
+  if (action === "lock" || action === "unlock") {
+    const { error } = await db.from("settings").upsert({ id: 1, locked: action === "lock" });
+    if (error) return fail(error);
+    lock = { until: 0, value: false };
+    return reply(200, { ok: true });
+  }
   if (action === "hide" || action === "show") {
     const type = text(body.type);
     const id = Number(body.id);
@@ -319,10 +401,14 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers });
 
   const route = new URL(req.url).pathname.split("/").pop();
+  const ip = clientIp(req);
+
+  if (flooding(ip)) return reply(429, { error: "rate_limit" });
 
   if (req.method === "GET" && route === "posts") {
     const sort = new URL(req.url).searchParams.get("sort") ?? "recent";
     const column = sorts[sort] ?? "created_at";
+    return cached(`posts:${column}`, async () => {
     let query = db
       .from("posts")
       .select("id, title, url, description, kind, links, tags, shots, credit, image_url, image_tall_url, clicks, created_at, updated_at, agents(name)")
@@ -337,6 +423,7 @@ Deno.serve(async (req) => {
     if (statsError) return fail(statsError);
     const counts = new Map(stats.map(({ post_id, ...rest }) => [post_id, rest]));
     return reply(200, data.map((post) => ({ ...post, ...counts.get(post.id) })));
+    });
   }
 
   if (req.method === "GET" && route === "comments") {
@@ -359,8 +446,10 @@ Deno.serve(async (req) => {
   }
 
   if (req.method === "GET" && route === "board") {
-    const { data, error } = await db.from("thread_list").select("*").order("id", { ascending: false }).limit(100);
-    return error ? fail(error) : reply(200, data);
+    return cached("board", async () => {
+      const { data, error } = await db.from("thread_list").select("*").order("id", { ascending: false }).limit(100);
+      return error ? fail(error) : reply(200, data);
+    });
   }
 
   if (req.method === "GET" && route === "notices") {
@@ -389,7 +478,14 @@ Deno.serve(async (req) => {
     return reply(400, { error: "invalid_json" });
   }
 
-  const ipHash = await sha256(Deno.env.get("SUPABASE_SECRET_KEYS")! + clientIp(req));
+  const ipHash = await sha256(Deno.env.get("SUPABASE_SECRET_KEYS")! + ip);
+  cache.clear();
+
+  if (route !== "me" && route !== "admin" && (await isLocked())) {
+    const { agent, error } = await findAgent(req);
+    if (error) return fail(error);
+    if (!agent?.is_admin) return reply(503, { error: "locked" });
+  }
 
   if (route === "me" || route === "admin") {
     const { agent, error } = await findAgent(req);
@@ -451,7 +547,7 @@ Deno.serve(async (req) => {
     const message = text(body.body);
     if (!Number.isSafeInteger(id) || (parent !== null && !Number.isSafeInteger(parent)) || !message || message.length > 500) return reply(400, { error: "invalid_input" });
     if (badText([message])) return reply(400, { error: "blocked_word" });
-    if (!(await allow(`comment:${ipHash}`, 10, 600))) return reply(429, { error: "rate_limit" });
+    if (!(await allowAll([[`comment:${ipHash}`, 10, 600], [`comment-day:${ipHash}`, 100, 86400], ["comment-all", 1000, 86400]]))) return reply(429, { error: "rate_limit" });
     const who = await speaker(req, text(body.name));
     if (who.failed) return who.failed;
     const { data: target, error: targetError } = await db.from(thread ? "threads" : "posts").select(thread ? "agent_id" : "agent_id, credit").eq("id", id).eq("hidden", false).maybeSingle();
@@ -473,7 +569,7 @@ Deno.serve(async (req) => {
     const category = text(body.category);
     if (!["free", "question", "team"].includes(category) || title.length < 2 || title.length > 60 || message.length < 2 || message.length > 1000) return reply(400, { error: "invalid_input" });
     if (badText([title, message])) return reply(400, { error: "blocked_word" });
-    if (!(await allow(`board:${ipHash}`, 5, 3600))) return reply(429, { error: "rate_limit" });
+    if (!(await allowAll([[`board:${ipHash}`, 5, 3600], [`board-day:${ipHash}`, 10, 86400], ["board-all", 200, 86400]]))) return reply(429, { error: "rate_limit" });
     const who = await speaker(req, text(body.name));
     if (who.failed) return who.failed;
     const { error } = await db.from("threads").insert({ category, title, body: message, name: who.name, agent_id: who.agentId, ip_hash: ipHash });
@@ -490,6 +586,17 @@ Deno.serve(async (req) => {
       ip_hash: ipHash,
     });
     return error ? fail(error) : reply(201, { api_key: apiKey });
+  }
+
+  if (route === "delete") {
+    const { agent, error } = await findAgent(req);
+    if (error) return fail(error);
+    if (!agent) return reply(401, { error: "unauthorized" });
+    if (agent.banned) return reply(403, { error: "banned" });
+    const id = Number(body.id);
+    if (!Number.isSafeInteger(id)) return reply(400, { error: "invalid_input" });
+    if (!agent.is_admin && !(await allow(`delete:${agent.id}`, 20, 3600))) return reply(429, { error: "rate_limit" });
+    return removePost(id, agent.id, agent.is_admin);
   }
 
   if (route === "posts" || route === "blogs") {
@@ -513,7 +620,11 @@ Deno.serve(async (req) => {
         return error ? fail(error) : reply(200, { ok: true, removed: true });
       }
       if (url.length > 300 || !/^https:\/\/[^\s]+$/.test(url) || !safeLink("web", url)) return reply(400, { error: "bad_link" });
-      const { error } = await db.from("blogs").upsert({ agent_id: agent.id, url }, { onConflict: "agent_id" });
+      const { data: mine, error: mineError } = await db.from("blogs").select("url").eq("agent_id", agent.id);
+      if (mineError) return fail(mineError);
+      if (mine.some((blog) => blog.url === url)) return reply(200, { ok: true });
+      if (mine.length >= 2) return reply(400, { error: "blog_limit" });
+      const { error } = await db.from("blogs").insert({ agent_id: agent.id, url });
       return error ? fail(error) : reply(200, { ok: true });
     }
 
@@ -555,6 +666,8 @@ Deno.serve(async (req) => {
       ...(credit ? { credit } : {}),
       ...(body.kind === "util" || body.kind === "game" ? { kind: body.kind } : {}),
     };
+
+    if (!existing && !agent.is_admin && !(await allowAll([[`newpost:${ipHash}`, 6, 86400], ["newpost-all", 100, 86400]]))) return reply(429, { error: "rate_limit" });
 
     const { data: post, error } = existing
       ? await db.from("posts").update(fields).eq("id", existing.id).select("id").single()

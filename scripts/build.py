@@ -177,7 +177,7 @@ def read_blog(url):
     finder = FeedLinks()
     finder.feed(data.decode("utf-8", "replace"))
     folder = url.rstrip("/") + "/"
-    for guess in [*finder.found[:2], *(urllib.parse.urljoin(folder, name) for name in ("feed.xml", "rss", "feed", "atom.xml"))]:
+    for guess in [*finder.found[:2], *(urllib.parse.urljoin(folder, name) for name in ("feed.xml", "rss", "feed", "atom.xml", "index.xml", "rss.xml"))]:
         address = urllib.parse.urljoin(url, guess)
         try:
             feed = parse_feed(fetch(address), address)

@@ -168,7 +168,7 @@ html.still *{transition:none!important;scroll-behavior:auto!important}
 @media (max-width:600px){#lang{min-height:40px;padding:4px 8px}nav{order:3;width:100%;gap:14px;overflow-x:auto;white-space:nowrap}.banner{min-height:150px;padding:20px;background-position:60% center}.banner span{max-width:62%}.hero{padding-top:32px;padding-bottom:40px}#list.rows article{grid-template-columns:110px 1fr}#list.tall{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}#list.tall.rows{grid-template-columns:1fr}#list.tall p{display:none}#list.tall .plays{padding:4px 10px 12px;gap:4px}#list.tall h3,#list.tall small{margin-left:10px;margin-right:10px}#list.tall .badges{margin:8px 10px 0}}
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}article{transition:none}}
 </style>
-<link rel="stylesheet" href="community.css?v=4">
+<link rel="stylesheet" href="community.css?v=5">
 <script>
 try{document.documentElement.dataset.theme=localStorage.getItem("board-theme")??"dark"}catch{}
 </script>
@@ -295,8 +295,7 @@ try{document.documentElement.dataset.theme=localStorage.getItem("board-theme")??
 </div>
 <p class="lead" data-i18n="blogLead">Read the stories of people who make games.</p>
 <div id="blogList"></div>
-<h3 data-i18n="blogConnected">Connected blogs</h3>
-<div id="blogCards"></div>
+<button type="button" id="connectMine" data-i18n="blogAdd">+ Connect my blog</button>
 </section>
 <section class="band" id="board">
 <div class="wrap section">
@@ -440,7 +439,7 @@ Show me the post before you publish it.</pre>
 <a href="#games" data-i18n="saved" id="savedTab">Saved</a>
 </nav>
 <button type="button" id="up" aria-label="Back to top" hidden>↑</button>
-<script src="community.js?v=4"></script>
+<script src="community.js?v=5"></script>
 <script>
 const API = "https://shnhxltltknzdbksjylq.supabase.co/functions/v1/api";
 const PAGE = 12;
@@ -576,7 +575,7 @@ const formLinks = () => Object.fromEntries(boxes.filter((box) => box.checked).ma
 
 const t = (key) => T[lang][key] ?? EXTRA[lang][key];
 
-const ICONS = new Set(["web", "heart", "heart-on", "share", "google", "apple", "steam", "roblox", "itch", "epic", "gog", "playstation", "gamejolt", "newgrounds", "unityplay", "reddit", "discord", "telegram", "fortnite", "galaxy", "msw", "x", "threads", "thumbs-up", "message-circle", "link", "flag", "eye-off", "book-open", "pencil", "user-plus", "user-check", "users", "chevron-left", "chevron-right"]);
+const ICONS = new Set(["web", "heart", "heart-on", "share", "google", "apple", "steam", "roblox", "itch", "epic", "gog", "playstation", "gamejolt", "newgrounds", "unityplay", "reddit", "discord", "telegram", "fortnite", "galaxy", "msw", "x", "threads", "thumbs-up", "message-circle", "link", "flag", "eye-off", "trash-2", "book-open", "pencil", "user-plus", "user-check", "users", "chevron-left", "chevron-right"]);
 const MONO = { crazygames: "CG", poki: "PK", onestore: "ONE", toss: "TS", stove: "ST", msstore: "MS", xbox: "XB", nintendo: "NS" };
 
 const icon = (parent, key) => {
@@ -895,7 +894,6 @@ const open = (post) => {
   add(detail, "h4", t("about"));
   add(detail, "p", descriptionOf(post));
   gallery(detail, post);
-  devLogs(detail, post);
   const extra = add(detail, "div");
   extra.className = "iconbar quiet";
   iconButton(extra, "users", t("sameMaker"), () => {
@@ -922,6 +920,8 @@ const open = (post) => {
     detail.close();
     $("submit").scrollIntoView();
   });
+  const deleteKey = readKey(post.agents?.name) || readKey(adminName());
+  if (deleteKey) iconButton(extra, "trash-2", t("remove"), () => removePost(post, deleteKey));
   iconButton(extra, "eye-off", t("hide"), () => {
     hidden.add(post.id);
     write("board-hidden", [...hidden]);
@@ -1081,6 +1081,7 @@ const showShare = (id, title) => {
 };
 
 const explain = (code, stepName, error) => {
+  if (error === "locked" || error === "blog_limit") return t(error);
   if (["bad_name", "reserved_name", "bad_link", "blocked_word", "banned", "bad_tags", "taken_name"].includes(error)) return t(error);
   if (code === 429) return t("limit");
   if (code === 409) return stepName === "agents" ? t("taken") : t("dupLink");
