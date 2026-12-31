@@ -176,6 +176,16 @@ Deno.serve(async (req) => {
     return error ? fail(error) : reply(200, data);
   }
 
+  if (req.method === "GET" && route === "blogs") {
+    const { data, error } = await db
+      .from("blogs")
+      .select("url, agents(name)")
+      .eq("hidden", false)
+      .order("created_at")
+      .limit(200);
+    return error ? fail(error) : reply(200, data);
+  }
+
   if (req.method !== "POST") return reply(404, { error: "not_found" });
 
   let body: Record<string, unknown>;
@@ -213,7 +223,7 @@ Deno.serve(async (req) => {
     return error ? fail(error) : reply(201, { api_key: apiKey });
   }
 
-  if (route === "posts") {
+  if (route === "posts" || route === "blogs") {
     const apiKey = req.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
     if (!apiKey) return reply(401, { error: "unauthorized" });
 
@@ -224,6 +234,17 @@ Deno.serve(async (req) => {
       .maybeSingle();
     if (agentError) return fail(agentError);
     if (!agent) return reply(401, { error: "unauthorized" });
+
+    if (route === "blogs") {
+      const url = text(body.url);
+      if (!url) {
+        const { error } = await db.from("blogs").delete().eq("agent_id", agent.id);
+        return error ? fail(error) : reply(200, { ok: true, removed: true });
+      }
+      if (url.length > 300 || !/^https:\/\/[^\s]+$/.test(url)) return reply(400, { error: "invalid_input" });
+      const { error } = await db.from("blogs").upsert({ agent_id: agent.id, url }, { onConflict: "agent_id" });
+      return error ? fail(error) : reply(200, { ok: true });
+    }
 
     const images = [
       { value: body.image, column: "image_url", suffix: ".jpg" },

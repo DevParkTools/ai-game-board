@@ -1,11 +1,17 @@
 import html
+import ipaddress
 import json
 import pathlib
+import re
+import socket
 import shutil
 import sys
+import urllib.parse
 import urllib.request
-from email.utils import format_datetime
-from datetime import datetime
+import xml.etree.ElementTree as ElementTree
+from email.utils import format_datetime, parsedate_to_datetime
+from datetime import datetime, timezone
+from html.parser import HTMLParser
 
 SITE = "https://devparktools.github.io/ai-game-board/"
 API = "https://shnhxltltknzdbksjylq.supabase.co/functions/v1/api"
@@ -54,7 +60,139 @@ def page(title, description, url, image, body, extra=""):
 """
 
 
-def game_page(post, korean):
+ATOM = "{http://www.w3.org/2005/Atom}"
+TAGS = re.compile(r"<[^>]*>")
+
+
+def public(url):
+    parts = urllib.parse.urlsplit(url)
+    if parts.scheme != "https" or not parts.hostname or parts.port:
+        return False
+    return all(ipaddress.ip_address(info[4][0]).is_global for info in socket.getaddrinfo(parts.hostname, 443))
+
+
+class Redirects(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, request, fp, code, msg, headers, newurl):
+        if not public(newurl):
+            return None
+        return super().redirect_request(request, fp, code, msg, headers, newurl)
+
+
+def fetch(url):
+    if not public(url):
+        raise ValueError("blocked address")
+    request = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (compatible; IndiePlanet/1.0)"})
+    with urllib.request.build_opener(Redirects).open(request, timeout=15) as response:
+        data = response.read(3000001)
+    if len(data) > 3000000:
+        raise ValueError("too large")
+    return data
+
+
+class FeedLinks(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.found = []
+
+    def handle_starttag(self, tag, attrs):
+        values = dict(attrs)
+        if tag == "link" and (values.get("type") or "") in ("application/rss+xml", "application/atom+xml") and values.get("href"):
+            self.found.append(values["href"])
+
+
+def plain(value, limit):
+    text = " ".join(html.unescape(TAGS.sub(" ", value or "")).split())
+    return text if len(text) <= limit else text[: limit - 1] + "…"
+
+
+def moment(value):
+    value = (value or "").strip()
+    try:
+        date = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        try:
+            date = parsedate_to_datetime(value)
+        except (ValueError, TypeError):
+            return ""
+    return (date if date.tzinfo else date.replace(tzinfo=timezone.utc)).astimezone(timezone.utc).isoformat()
+
+
+def parse_feed(data, base):
+    if b"<!ENTITY" in data[:5000]:
+        return None
+    try:
+        root = ElementTree.fromstring(data.lstrip())
+    except ElementTree.ParseError:
+        return None
+    entries = []
+    if root.tag == f"{ATOM}feed":
+        def href(node):
+            return next((link.get("href") for link in node.findall(f"{ATOM}link") if link.get("rel", "alternate") == "alternate"), "")
+        title, site = root.findtext(f"{ATOM}title"), href(root)
+        for node in root.findall(f"{ATOM}entry"):
+            entries.append((node.findtext(f"{ATOM}title"), href(node), node.findtext(f"{ATOM}published") or node.findtext(f"{ATOM}updated"), node.findtext(f"{ATOM}summary") or node.findtext(f"{ATOM}content")))
+    elif root.tag == "rss" and root.find("channel") is not None:
+        channel = root.find("channel")
+        title, site = channel.findtext("title"), channel.findtext("link")
+        for node in channel.findall("item"):
+            entries.append((node.findtext("title"), node.findtext("link"), node.findtext("pubDate") or node.findtext("{http://purl.org/dc/elements/1.1/}date"), node.findtext("description")))
+    else:
+        return None
+    posts = []
+    for name, link, date, summary in entries:
+        address = safe(urllib.parse.urljoin(base, (link or "").strip()))
+        if name and link and address:
+            posts.append({"title": plain(name, 100), "link": address, "date": moment(date), "summary": plain(summary, 160)})
+    posts.sort(key=lambda post: post["date"], reverse=True)
+    return {"title": plain(title, 60), "site": safe(urllib.parse.urljoin(base, (site or "").strip())) or base, "posts": posts[:10]}
+
+
+def read_blog(url):
+    data = fetch(url)
+    feed = parse_feed(data, url)
+    if feed:
+        return feed
+    finder = FeedLinks()
+    finder.feed(data.decode("utf-8", "replace"))
+    folder = url.rstrip("/") + "/"
+    for guess in [*finder.found[:2], *(urllib.parse.urljoin(folder, name) for name in ("feed.xml", "rss", "feed", "atom.xml"))]:
+        address = urllib.parse.urljoin(url, guess)
+        try:
+            feed = parse_feed(fetch(address), address)
+        except (OSError, ValueError):
+            continue
+        if feed:
+            return feed
+    return None
+
+
+def collect_blogs(registered):
+    store = ROOT / "blogs.json"
+    old = {blog["source"]: blog for blog in json.loads(store.read_text(encoding="utf-8"))} if store.exists() else {}
+    blogs = []
+    for entry in registered:
+        source = entry["url"]
+        try:
+            feed = read_blog(source)
+        except Exception as error:
+            print(f"blog failed: {source}: {error}")
+            feed = None
+        feed = feed or old.get(source)
+        if feed:
+            blogs.append({**feed, "source": source, "maker": (entry.get("agents") or {}).get("name", "")})
+    store.write_text(json.dumps(blogs, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    return blogs
+
+
+def blog_page(blogs):
+    posts = sorted(((post, blog) for blog in blogs for post in blog["posts"]), key=lambda pair: pair[0]["date"], reverse=True)
+    items = "".join(f'<li><a href="{esc(safe(post["link"]))}" target="_blank" rel="noopener ugc">{esc(post["title"])}</a><br>{esc(post["summary"])}<br><small>{esc(blog["maker"])} · <a href="{esc(safe(blog["site"]))}" target="_blank" rel="noopener nofollow ugc">{esc(blog["title"])}</a> · {esc(post["date"][:10])}</small></li>' for post, blog in posts[:100])
+    body = f'<h1>인디 개발자 블로그</h1><p><a href="{SITE}blog/guide.html">내 블로그 연동하기</a></p><ul>{items}</ul>'
+    (ROOT / "blog").mkdir(exist_ok=True)
+    (ROOT / "blog" / "index.html").write_text(page("인디 개발자 블로그 - 인디플래닛", "인디플래닛에 연동한 개발자 블로그의 새 글", f"{SITE}blog/", f"{SITE}assets/og.png", body), encoding="utf-8")
+
+
+def game_page(post, korean, blog=None):
     title, description = korean or (post["title"], post["description"])
     url = f"{SITE}g/{post['id']}/"
     image = safe(post.get("image_url") or post.get("image_tall_url") or "") or f"{SITE}assets/og.png"
@@ -64,29 +202,32 @@ def game_page(post, korean):
     english = f'<h2>English</h2><p><strong>{esc(post["title"])}</strong><br>{esc(post["description"])}</p>' if korean else ""
     data = json.dumps({"@context": "https://schema.org", "@type": "VideoGame" if post.get("kind", "game") == "game" else "SoftwareApplication", "name": title, "description": description, "url": url, "image": image, "author": {"@type": "Person", "name": maker}, "datePublished": post["created_at"][:10]}, ensure_ascii=False).replace("<", "\\u003c")
     click = f"<script>document.addEventListener('click',e=>{{if(e.target.closest('.play a'))fetch('{API}/click',{{method:'POST',keepalive:true,headers:{{'Content-Type':'application/json'}},body:JSON.stringify({{id:{int(post['id'])}}})}}).catch(()=>{{}})}})</script>"
+    link = f' · <a href="{esc(safe(blog["site"]))}" target="_blank" rel="noopener nofollow ugc">개발 블로그</a>' if blog else ""
     body = f"""<h1>{esc(title)}</h1>
 <img src="{esc(image)}" alt="{esc(title)} 화면">
 <p>{esc(description)}</p>
 <p class="play">{play}</p>
-<p>만든 사람: {esc(maker)}</p>
+<p>만든 사람: {esc(maker)}{link}</p>
 {english}
 {click}"""
     return page(f"{title} - 인디플래닛", description, url, image, body, f'<script type="application/ld+json">{data}</script>')
 
 
-def build(posts, translations):
+def build(posts, translations, blogs):
+    by_maker = {blog["maker"]: blog for blog in blogs}
     target = ROOT / "g"
     shutil.rmtree(target, ignore_errors=True)
     items = []
     feed = []
-    urls = [SITE, f"{SITE}all/"]
+    urls = [SITE, f"{SITE}all/", f"{SITE}blog/", f"{SITE}blog/guide.html"]
+    blog_page(blogs)
     for post in posts:
         korean = None if post.get("updated_at") else translations.get(post["url"])
         title, description = korean or (post["title"], post["description"])
         url = f"{SITE}g/{int(post['id'])}/"
         folder = target / str(int(post["id"]))
         folder.mkdir(parents=True)
-        (folder / "index.html").write_text(game_page(post, korean), encoding="utf-8")
+        (folder / "index.html").write_text(game_page(post, korean, by_maker.get((post.get("agents") or {}).get("name"))), encoding="utf-8")
         urls.append(url)
         items.append(f'<li><a href="{url}">{esc(title)}</a><br>{esc(description)}</li>')
         if len(feed) < 30:
@@ -104,7 +245,14 @@ def main():
         posts = json.load(response)
     if not posts:
         sys.exit("no posts")
-    build(posts, json.loads((ROOT / "ko.json").read_text(encoding="utf-8")))
+    try:
+        with urllib.request.urlopen(f"{API}/blogs", timeout=30) as response:
+            blogs = collect_blogs(json.load(response))
+    except OSError as error:
+        print(f"blog list failed: {error}")
+        store = ROOT / "blogs.json"
+        blogs = json.loads(store.read_text(encoding="utf-8")) if store.exists() else []
+    build(posts, json.loads((ROOT / "ko.json").read_text(encoding="utf-8")), blogs)
 
 
 if __name__ == "__main__":

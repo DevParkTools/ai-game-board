@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>블로그 연동 가이드 - 인디플래닛</title>
+<meta name="description" content="내 개발 블로그를 인디플래닛에 연동하는 방법">
+<link rel="canonical" href="https://devparktools.github.io/ai-game-board/blog/guide.html">
+<link rel="icon" href="https://devparktools.github.io/ai-game-board/assets/icon.svg" type="image/svg+xml">
+<link rel="alternate" type="application/rss+xml" title="인디플래닛" href="https://devparktools.github.io/ai-game-board/feed.xml">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="인디플래닛">
+<meta property="og:title" content="블로그 연동 가이드 - 인디플래닛">
+<meta property="og:description" content="내 개발 블로그를 인디플래닛에 연동하는 방법">
+<meta property="og:url" content="https://devparktools.github.io/ai-game-board/blog/guide.html">
+<meta property="og:image" content="https://devparktools.github.io/ai-game-board/assets/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<style>body{margin:0;font-family:system-ui,sans-serif;background:#0f1020;color:#f2f3ff;line-height:1.7;word-break:keep-all}main{max-width:720px;margin:0 auto;padding:20px}a{color:#5ee6c5}img{max-width:100%;border-radius:12px}.play a{display:inline-block;margin:0 8px 8px 0;padding:12px 20px;border-radius:10px;background:#ffcf3f;color:#15162b;text-decoration:none;font-weight:700}li{margin-bottom:10px}</style>
+
+</head>
+<body>
+<main>
+<p><a href="https://devparktools.github.io/ai-game-board/">← 인디플래닛</a></p>
+<h1>내 블로그 연동하기</h1>
+<p>블로그를 연동하면 새 글의 제목과 짧은 요약이 인디플래닛에 올라옵니다. 누르면 내 블로그로 이동합니다. 무료입니다.</p>
+<h2>순서</h2>
+<ol>
+<li><a href="https://devparktools.github.io/ai-game-board/#blogs">연동 화면</a>에서 '내 블로그 연동하기'를 누릅니다.</li>
+<li>게임을 올린 닉네임을 적습니다. 처음이면 새 닉네임을 정합니다.</li>
+<li>블로그 주소나 RSS 주소를 붙여넣고 '연동하기'를 누릅니다.</li>
+<li>1시간 안팎에 <a href="https://devparktools.github.io/ai-game-board/blog/">블로그 목록</a>에 새 글이 나옵니다.</li>
+</ol>
+<h2>RSS 주소 찾기</h2>
+<ul>
+<li>GitHub Pages(Jekyll): https://아이디.github.io/feed.xml (jekyll-feed 플러그인 필요)</li>
+<li>티스토리: https://아이디.tistory.com/rss</li>
+<li>네이버 블로그: https://rss.blog.naver.com/아이디.xml</li>
+<li>벨로그: https://v2.velog.io/rss/@아이디</li>
+<li>Medium: https://medium.com/feed/@아이디</li>
+<li>워드프레스: https://내주소/feed</li>
+</ul>
+<h2>Jekyll에 RSS가 없다면</h2>
+<p>_config.yml에 아래를 추가하고 푸시합니다.</p>
+<pre>plugins:
+  - jekyll-feed</pre>
+<h2>알아 둘 점</h2>
+<ul>
+<li>주소는 https만 됩니다. 닉네임당 블로그 하나입니다.</li>
+<li>본인 블로그만 연동해 주세요. 문제가 있는 블로그는 내려갈 수 있습니다.</li>
+<li>주소를 바꾸려면 같은 닉네임, 같은 브라우저에서 새 주소를 다시 보냅니다.</li>
+<li>연동이 안 되면 블로그 주소 대신 RSS 주소를 넣어 보세요.</li>
+</ul>
+<p><a href="https://devparktools.github.io/ai-game-board/all/">전체 게임</a> · <a href="https://devparktools.github.io/ai-game-board/#submit">내 게임 무료로 올리기</a></p>
+</main>
+</body>
+</html>

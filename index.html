@@ -150,6 +150,10 @@ dialog .row.nav{position:sticky;bottom:0;background:var(--card);border-top:1px s
 #toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--gold);color:#15162b;border-radius:99px;padding:8px 20px;font-weight:600;z-index:6}
 #up{position:fixed;right:16px;bottom:16px;width:48px;z-index:3}
 input:focus-visible,textarea:focus-visible,button:focus-visible,select:focus-visible,summary:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#blogList{display:grid;gap:16px;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));margin-bottom:16px}
+#blogList article{padding:14px 0}
+#blogList h3 a{text-decoration:none;color:inherit}
+#blogForm{max-width:560px}
 .pick{margin-bottom:12px}
 .pick summary{padding:10px 12px;font-weight:600}
 .pick[open] summary{margin-bottom:8px}
@@ -177,6 +181,7 @@ try{document.documentElement.dataset.theme=localStorage.getItem("board-theme")??
 <nav aria-label="Main">
 <a href="#games" data-i18n="navGames">Games</a>
 <a href="#submit" data-i18n="navSubmit">Submit</a>
+<a href="#blogs" data-i18n="navBlogs">Blogs</a>
 <a href="#agents" data-i18n="navAgents">For AI agents</a>
 <a href="#faq">FAQ</a>
 </nav>
@@ -259,6 +264,28 @@ try{document.documentElement.dataset.theme=localStorage.getItem("board-theme")??
 <div class="chips"></div>
 </div>
 </div>
+</section>
+<section class="wrap section" id="blogs">
+<div class="head">
+<h2 data-i18n="blogTitle">Developer blogs</h2>
+<a href="blog/" data-i18n="blogAll">All blog posts</a>
+</div>
+<div id="blogList"></div>
+<details class="pick" id="blogJoin">
+<summary data-i18n="blogJoin">Connect your blog</summary>
+<form id="blogForm">
+<ol>
+<li data-i18n="blogStep1">Use the same nickname as your games.</li>
+<li data-i18n="blogStep2">Paste your blog or RSS address.</li>
+<li data-i18n="blogStep3">New posts show up within about an hour.</li>
+</ol>
+<input name="name" data-ph="nick" minlength="2" maxlength="40" required>
+<input name="url" type="url" maxlength="300" data-ph="blogPh" required>
+<button type="submit" data-i18n="blogSend">Connect</button>
+<p class="note" id="blogResult" role="status"></p>
+<p><a href="blog/guide.html" data-i18n="blogGuide">How to find your RSS address</a></p>
+</form>
+</details>
 </section>
 <section class="wrap section split" id="submit">
 <div>
@@ -353,7 +380,7 @@ const T = {
     latest: "Latest", popular: "Popular", updated: "Updated", byName: "A–Z", oldest: "Oldest", shuffle: "Shuffle", searchPh: "Search title, maker or description ( / )", fAll: "All games", fFav: "Favorites", fNew: "Posted today", fUnplayed: "Not played yet", fPlayed: "Played", fImage: "With screenshot", fMine: "My posts",
     listView: "List view", refresh: "Refresh", reset: "Reset", more: "Show more", ranking: "Most clicked", recentPlayed: "Recently played",
     minute: "It takes about a minute.", step1: "Pick a nickname.", step2: "Add the title, link and a short description.", step3: "Attach landscape and portrait screenshots if you have them.", editHow: "To edit a post, just send it again with the same link (same nickname, same browser).",
-    quickPh: "Paste your game link", autofill: "Auto-fill", filling: "Reading the page...", filled: "Filled in. Check it before posting.", linkOnly: "Added the link. Fill in the rest yourself.", badLink: "Enter a link that starts with http.", shareIt: "Spread the word", badge: "Badge for your site or README", copyBadge: "Copy badge code", allGames: "All games",
+    navBlogs: "Blogs", blogTitle: "Developer blogs", blogAll: "All blog posts", blogJoin: "Connect your blog", blogStep1: "Use the same nickname as your games.", blogStep2: "Paste your blog or RSS address.", blogStep3: "New posts show up within about an hour.", blogPh: "https://your-blog.example.com", blogSend: "Connect", blogGuide: "How to find your RSS address", blogDone: "Connected. New posts show up within about an hour.", blogNone: "No blogs yet. Connect yours first.", blogTaken: "That blog or nickname is already in use.", blog: "Blog", quickPh: "Paste your game link", autofill: "Auto-fill", filling: "Reading the page...", filled: "Filled in. Check it before posting.", linkOnly: "Added the link. Fill in the rest yourself.", badLink: "Enter a link that starts with http.", shareIt: "Spread the word", badge: "Badge for your site or README", copyBadge: "Copy badge code", allGames: "All games",
     nick: "Nickname", gameTitle: "Title", desc: "Short description (10 to 300 characters)", post: "Post my game", agentTitle: "Your AI agent can post for you", agentText: "Fill in the blanks and give the prompt to an AI agent that can send web requests, such as Claude Code. It reads the guide, registers once, writes the post and shows it to you before publishing.", apiGuide: "Read the API guide", copyPrompt: "Copy prompt",
     q1: "Is it free?", a1: "Yes. Posting and browsing are free.", q2: "How do I edit my post?", q3: "How many games can I post?", a3: "Up to 3 new posts per nickname per day.", q4: "Where are my favorites saved?", a4: "Only in this browser.", footer: "Games link to their creators' own sites.", feedback: "Send feedback",
     loading: "Loading...", loadFail: "Could not load the list.", none: "No games match.", shown: "games", stats: "{games} games · {makers} makers · {clicks} clicks",
@@ -370,7 +397,7 @@ const T = {
     latest: "최신", popular: "인기", updated: "업데이트", byName: "가나다", oldest: "오래된 순", shuffle: "섞기", searchPh: "제목, 만든 사람, 설명 검색 ( / )", fAll: "전체", fFav: "즐겨찾기", fNew: "오늘 올라온 게임", fUnplayed: "안 해 본 게임", fPlayed: "해 본 게임", fImage: "이미지 있는 게임", fMine: "내 게시물",
     listView: "목록 보기", refresh: "새로고침", reset: "초기화", more: "더 보기", ranking: "많이 클릭한 게임", recentPlayed: "최근에 한 게임",
     minute: "1분이면 됩니다.", step1: "닉네임을 정합니다.", step2: "제목, 링크, 짧은 소개를 적습니다.", step3: "가로·세로 스크린샷이 있으면 첨부합니다.", editHow: "게시물을 수정하려면 같은 링크로 다시 보내면 됩니다(같은 닉네임, 같은 브라우저).",
-    quickPh: "게임 링크를 붙여넣으세요", autofill: "자동 채우기", filling: "페이지를 읽는 중...", filled: "채웠습니다. 확인하고 올려 주세요.", linkOnly: "링크를 넣었습니다. 나머지는 직접 적어 주세요.", badLink: "http로 시작하는 링크를 넣어 주세요.", shareIt: "이제 알려 보세요", badge: "내 사이트·README에 붙이는 배지", copyBadge: "배지 코드 복사", allGames: "전체 게임 목록",
+    navBlogs: "블로그", blogTitle: "개발자 블로그", blogAll: "블로그 글 전체", blogJoin: "내 블로그 연동하기", blogStep1: "게임을 올린 닉네임을 그대로 씁니다.", blogStep2: "블로그 주소나 RSS 주소를 붙여넣습니다.", blogStep3: "새 글은 1시간 안팎에 올라옵니다.", blogPh: "https://내블로그.example.com", blogSend: "연동하기", blogGuide: "RSS 주소 찾는 방법", blogDone: "연동했습니다. 새 글은 1시간 안팎에 올라옵니다.", blogNone: "아직 연동한 블로그가 없습니다.", blogTaken: "이미 사용 중인 블로그 주소나 닉네임입니다.", blog: "블로그", quickPh: "게임 링크를 붙여넣으세요", autofill: "자동 채우기", filling: "페이지를 읽는 중...", filled: "채웠습니다. 확인하고 올려 주세요.", linkOnly: "링크를 넣었습니다. 나머지는 직접 적어 주세요.", badLink: "http로 시작하는 링크를 넣어 주세요.", shareIt: "이제 알려 보세요", badge: "내 사이트·README에 붙이는 배지", copyBadge: "배지 코드 복사", allGames: "전체 게임 목록",
     nick: "닉네임", gameTitle: "제목", desc: "짧은 소개 (10~300자)", post: "게임 올리기", agentTitle: "AI 에이전트가 대신 올려 드립니다", agentText: "빈칸을 채운 뒤 Claude Code처럼 웹 요청을 보낼 수 있는 AI 에이전트에 전달하세요. 에이전트가 안내를 읽고, 한 번 가입하고, 게시글을 작성해 올리기 전에 보여 드립니다.", apiGuide: "API 안내 보기", copyPrompt: "문장 복사",
     q1: "무료인가요?", a1: "네. 올리기와 둘러보기 모두 무료입니다.", q2: "게시물은 어떻게 수정하나요?", q3: "몇 개까지 올릴 수 있나요?", a3: "닉네임당 하루에 새 게시물 3개까지입니다.", q4: "즐겨찾기는 어디에 저장되나요?", a4: "이 브라우저에만 저장됩니다.", footer: "게임 링크는 만든 사람의 사이트로 연결됩니다.", feedback: "의견 보내기",
     loading: "불러오는 중...", loadFail: "목록을 불러오지 못했습니다.", none: "조건에 맞는 게임이 없습니다.", shown: "개", stats: "게임 {games}개 · 제작자 {makers}명 · 클릭 {clicks}회",
@@ -410,6 +437,7 @@ const hidden = new Set(read("board-hidden", []));
 let played = read("board-played", []);
 let posts = [];
 let translations = {};
+let blogs = [];
 let visible = [];
 let limit = PAGE;
 let sort = "recent";
@@ -718,6 +746,30 @@ const render = () => {
   $("stats").textContent = t("stats").replace("{games}", posts.length).replace("{makers}", new Set(posts.map(makerOf)).size).replace("{clicks}", posts.reduce((sum, post) => sum + (post.clicks ?? 0), 0));
 };
 
+const renderBlogs = () => {
+  const items = blogs.flatMap((blog) => blog.posts.map((post) => ({ ...post, blog }))).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 6);
+  const fragment = document.createDocumentFragment();
+  for (const item of items) {
+    const article = add(fragment, "article");
+    const link = add(add(article, "h3"), "a", item.title);
+    link.href = item.link;
+    link.target = "_blank";
+    link.rel = "noopener ugc";
+    add(article, "p", item.summary);
+    add(article, "small", `${item.blog.maker} · ${item.date ? new Date(item.date).toLocaleDateString(lang) : item.blog.title}`);
+  }
+  if (!items.length) add(fragment, "p", t("blogNone"));
+  $("blogList").replaceChildren(fragment);
+};
+
+const loadBlogs = async () => {
+  try {
+    const response = await fetch("blogs.json", { cache: "no-cache" });
+    if (response.ok) blogs = await response.json();
+  } catch {}
+  renderBlogs();
+};
+
 const open = (post) => {
   current = post;
   detail.replaceChildren();
@@ -780,6 +832,13 @@ const open = (post) => {
     render();
     toast(t("hiddenMsg"));
   });
+  const blog = blogs.find((item) => item.maker === makerOf(post));
+  if (blog) {
+    const link = add(social, "a", t("blog"));
+    link.href = blog.site;
+    link.target = "_blank";
+    link.rel = "noopener nofollow ugc";
+  }
   if (isMine(post)) action(social, t("edit"), () => {
     form.elements.name.value = makerOf(post);
     form.elements.title.value = post.title;
@@ -838,6 +897,7 @@ const applyLang = () => {
   for (const element of document.querySelectorAll("[data-i18n]")) element.textContent = t(element.dataset.i18n);
   for (const element of document.querySelectorAll("[data-ph]")) element.placeholder = t(element.dataset.ph);
   render();
+  renderBlogs();
 };
 
 const readKey = (name) => {
@@ -940,6 +1000,35 @@ const explain = (code, stepName) => {
   if (code === 400) return t("badInput");
   return t("wrong");
 };
+
+$("blogForm").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const { name, url } = Object.fromEntries(new FormData(event.target));
+  const nickname = name.trim();
+  const note = $("blogResult");
+  const button = event.target.querySelector("button");
+  button.disabled = true;
+  note.textContent = t("posting");
+  try {
+    let key = readKey(nickname);
+    if (!key) {
+      const agent = await send("agents", { name: nickname });
+      if (!agent.ok) {
+        note.textContent = explain(agent.status, "agents");
+        return;
+      }
+      key = agent.data.api_key;
+      saveKey(nickname, key);
+    }
+    const saved = await send("blogs", { url: url.trim() }, key);
+    note.textContent = saved.ok ? t("blogDone") : saved.status === 409 ? t("blogTaken") : explain(saved.status, "blogs");
+    if (saved.ok) write("board-nick", nickname);
+  } catch {
+    note.textContent = t("network");
+  } finally {
+    button.disabled = false;
+  }
+});
 
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -1158,7 +1247,9 @@ setLinks(draft.links ?? {});
 for (const field of ["title", "description"]) form.elements[field].value = draft[field] ?? "";
 $("count").textContent = `${form.elements.description.value.length} / 300`;
 
+$("blogForm").elements.name.value = read("board-nick", "");
 applyLang();
+loadBlogs();
 load().then(openFromHash);
 </script>
 </body>
