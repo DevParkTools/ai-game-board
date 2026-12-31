@@ -2,12 +2,12 @@ const EXTRA = {
   en: {
     navBoard: "Board", navEvents: "Events", best: "Best games", daily: "Today", weekly: "This week", allTime: "All time", fFollow: "Followed makers", blogLead: "Read the stories of people who make games.", blogConnected: "Connected blogs", blogRead: "Read on the blog →", blogSee: "Visit blog →", blogEmpty: "Your blog could be here", blogMore: "All blog posts", blogAdd: "+ Connect my blog", games: "games",
     c_free: "Talk", c_question: "Questions", c_team: "Team up", write: "Write a post", boardBody: "What would you like to say?", register: "Post", tagPh: "Tags, up to 3 (e.g. puzzle idle)", shotsLabel: "More screenshots (up to 4)", home: "Home", saved: "Saved",
-    votes: "Likes", comments: "Comments", vote: "Recommend", voted: "Recommended. Thank you!", votedAlready: "You already recommended it today.", follow: "Follow maker", following: "Following", devLog: "Dev logs", shots: "Screenshots", reply: "Reply", replyTo: "Replying to", cancel: "Cancel", commentPh: "Write a comment", madeIt: "Maker", noComments: "No comments yet.", noThreads: "No posts yet. Write the first one.", bad_tags: "Tags take letters and numbers, up to 3.", taken_name: "That nickname belongs to someone else.", sent: "Posted.", eventMark: "Event", noticeMark: "Notice", until: "until", noTags: "All tags"
+    votes: "Likes", comments: "Comments", vote: "Recommend", voted: "Recommended. Thank you!", votedAlready: "You already recommended it today.", follow: "Follow maker", following: "Following", devLog: "Dev logs", shots: "Screenshots", reply: "Reply", replyTo: "Replying to", cancel: "Cancel", commentPh: "Write a comment", madeIt: "Maker", noComments: "No comments yet.", noThreads: "No posts yet. Write the first one.", bad_tags: "Tags take letters and numbers, up to 3.", taken_name: "That nickname belongs to someone else.", sent: "Posted.", eventMark: "Event", noticeMark: "Notice", until: "until", noTags: "All tags", connectTitle: "Add yours", addGame: "Post a game", addBlog: "Connect a blog", gameStep1: "Paste your game link.", gameStep2: "Check the title and description, add a nickname.", gameStep3: "Press post. Done.", extra: "More options (images, platforms, tags)"
   },
   ko: {
     navBoard: "게시판", navEvents: "게임잼·이벤트", best: "베스트 게임", daily: "일간", weekly: "주간", allTime: "전체", fFollow: "팔로우한 제작자", blogLead: "게임을 만든 사람의 이야기를 읽어 보세요.", blogConnected: "연동한 블로그", blogRead: "블로그에서 읽기 →", blogSee: "블로그 보러 가기 →", blogEmpty: "이 자리에 내 블로그를 올려 보세요", blogMore: "글 전체 보기", blogAdd: "+ 내 블로그 연동", games: "개 게임",
     c_free: "자유", c_question: "질문", c_team: "팀원 모집", write: "글쓰기", boardBody: "내용을 적어 주세요", register: "등록", tagPh: "태그 최대 3개 (예: 퍼즐 방치형)", shotsLabel: "스크린샷 추가 (최대 4장)", home: "홈", saved: "보관함",
-    votes: "추천", comments: "댓글", vote: "추천하기", voted: "추천했습니다. 고맙습니다!", votedAlready: "오늘은 이미 추천했습니다.", follow: "제작자 팔로우", following: "팔로우 중", devLog: "개발일지", shots: "스크린샷", reply: "답글", replyTo: "답글 대상", cancel: "취소", commentPh: "댓글을 적어 주세요", madeIt: "제작자", noComments: "아직 댓글이 없습니다.", noThreads: "아직 글이 없습니다. 첫 글을 남겨 주세요.", bad_tags: "태그는 글자와 숫자로 3개까지입니다.", taken_name: "다른 사람이 쓰는 닉네임입니다.", sent: "등록했습니다.", eventMark: "이벤트", noticeMark: "공지", until: "마감", noTags: "전체 태그"
+    votes: "추천", comments: "댓글", vote: "추천하기", voted: "추천했습니다. 고맙습니다!", votedAlready: "오늘은 이미 추천했습니다.", follow: "제작자 팔로우", following: "팔로우 중", devLog: "개발일지", shots: "스크린샷", reply: "답글", replyTo: "답글 대상", cancel: "취소", commentPh: "댓글을 적어 주세요", madeIt: "제작자", noComments: "아직 댓글이 없습니다.", noThreads: "아직 글이 없습니다. 첫 글을 남겨 주세요.", bad_tags: "태그는 글자와 숫자로 3개까지입니다.", taken_name: "다른 사람이 쓰는 닉네임입니다.", sent: "등록했습니다.", eventMark: "이벤트", noticeMark: "공지", until: "마감", noTags: "전체 태그", connectTitle: "내 것 올리기", addGame: "게임 올리기", addBlog: "블로그 연동", gameStep1: "게임 링크를 붙여넣습니다.", gameStep2: "제목과 소개를 확인하고 닉네임을 적습니다.", gameStep3: "게임 올리기를 누르면 끝.", extra: "더 꾸미기 (이미지·플랫폼·태그, 선택)"
   }
 };
 
@@ -295,9 +295,15 @@ const outLink = (parent, label, href) => {
   return link;
 };
 
+const showForm = (id) => {
+  for (const button of $("addTabs").children) button.setAttribute("aria-pressed", String(button.dataset.form === id));
+  for (const name of ["form", "blogForm"]) $(name).hidden = name !== id;
+  for (const guide of document.querySelectorAll("[data-for]")) guide.hidden = guide.dataset.for !== id;
+};
+
 const connectBlog = () => {
-  $("blogJoin").open = true;
-  $("blogJoin").scrollIntoView();
+  showForm("blogForm");
+  $("submit").scrollIntoView();
 };
 
 const renderBlogs = () => {
@@ -359,6 +365,17 @@ addEventListener("DOMContentLoaded", () => {
     limit = PAGE;
     update();
   });
+  for (const button of $("addTabs").children) button.addEventListener("click", () => showForm(button.dataset.form));
+  for (const link of document.querySelectorAll('a[href="#submit"]')) link.addEventListener("click", () => showForm("form"));
+  const openConnect = () => {
+    if (location.hash === "#connect") connectBlog();
+  };
+  addEventListener("hashchange", openConnect);
+  openConnect();
+  $("quickLink").addEventListener("paste", () => setTimeout(() => $("autofill").click()));
+  $("form").addEventListener("invalid", (event) => {
+    for (let box = event.target.closest("details"); box; box = box.parentElement.closest("details")) box.open = true;
+  }, true);
   const board = $("boardForm");
   board.elements.name.value = read("board-nick", "");
   const loadThreads = async () => {
