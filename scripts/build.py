@@ -62,6 +62,7 @@ def page(title, description, url, image, body, extra=""):
 
 ATOM = "{http://www.w3.org/2005/Atom}"
 TAGS = re.compile(r"<[^>]*>")
+BLOCKED = re.compile(r"\b(fuck|bitch|cunt|nigger|faggot|porn|hentai|viagra|cialis)|씨발|씨팔|병신|개새끼|좆|창녀|야동|섹스|조건만남|출장샵|토토사이트|바카라|카지노사이트", re.IGNORECASE)
 
 
 def public(url):
@@ -141,7 +142,7 @@ def parse_feed(data, base):
     posts = []
     for name, link, date, summary in entries:
         address = safe(urllib.parse.urljoin(base, (link or "").strip()))
-        if name and link and address:
+        if name and link and address and not BLOCKED.search(f"{name} {summary or ''}"):
             posts.append({"title": plain(name, 100), "link": address, "date": moment(date), "summary": plain(summary, 160)})
     posts.sort(key=lambda post: post["date"], reverse=True)
     return {"title": plain(title, 60), "site": safe(urllib.parse.urljoin(base, (site or "").strip())) or base, "posts": posts[:10]}

@@ -7,6 +7,7 @@ const db = createClient(
 
 const headers = {
   "Content-Type": "application/json",
+  "X-Content-Type-Options": "nosniff",
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, content-type",
   "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
@@ -91,7 +92,7 @@ const fetchAllowed = async (address: string, hosts: string[]) => {
   return null;
 };
 
-const readBytes = async (response: Response, max: number) => {
+const readBytes = async (response: Request | Response, max: number) => {
   const chunks: Uint8Array[] = [];
   let size = 0;
   for await (const chunk of response.body!) {
@@ -146,6 +147,51 @@ const preview = async (address: string) => {
   return { title: title.slice(0, 60), description: description.slice(0, 300), image };
 };
 
+const englishWords = /\b(fuck|motherfuck|bitch|cunt|nigger|nigga|faggot|porn|hentai|sexcam|viagra|cialis|online ?casino)/;
+const koreanWords = /씨발|씨팔|시발년|시발놈|시발새끼|ㅅㅂ|병신|ㅂㅅ|개새끼|좆|존나|느금|니애미|니미럴|창녀|야동|섹스|조건만남|출장샵|출장마사지|토토사이트|바카라|카지노사이트|일베/;
+const reservedNames = /^(admin|administrator|moderator|official|support|system|root)|운영자|운영진|관리자|indieplanet|인디플래닛|devpark/;
+
+const plainText = (value: string) => value.replace(/[^ㄱ-ㅎ]+/g, (part) => part.normalize("NFKC")).toLowerCase().replace(/[^a-z0-9가-힣ㄱ-ㅎ\s]/g, "");
+
+const isOffensive = (value: string) => {
+  const plain = plainText(value);
+  return englishWords.test(plain) || koreanWords.test(plain);
+};
+
+const hasHidden = (value: string) => /(?![\n\r\t\u200d])[\p{Cc}\p{Cf}]/u.test(value);
+
+const nameProblem = (name: string) => {
+  if (!/^[\p{L}\p{N} ._-]{2,40}$/u.test(name)) return "bad_name";
+  const joined = plainText(name).replace(/\s/g, "");
+  if (joined.length < 2 || isOffensive(joined) || isOffensive(name)) return "bad_name";
+  return reservedNames.test(joined) ? "reserved_name" : null;
+};
+
+const shorteners = ["bit.ly", "tinyurl.com", "t.co", "goo.gl", "han.gl", "vo.la", "url.kr", "me2.do", "is.gd", "buly.kr", "c11.kr"];
+
+const storeHosts: Record<string, string[]> = {
+  google: ["play.google.com"], apple: ["apps.apple.com"], steam: ["steampowered.com"], stove: ["onstove.com"], onestore: ["onestore.co.kr"], galaxy: ["galaxystore.samsung.com", "apps.samsung.com"], epic: ["epicgames.com"], gog: ["gog.com"], msstore: ["microsoft.com"], playstation: ["playstation.com"], xbox: ["xbox.com", "microsoft.com"], nintendo: ["nintendo.com", "nintendo.co.kr", "nintendo.co.jp"], msw: ["maplestoryworlds.nexon.com"], roblox: ["roblox.com"], fortnite: ["fortnite.com", "epicgames.com"], itch: ["itch.io"], crazygames: ["crazygames.com"], poki: ["poki.com"], gamejolt: ["gamejolt.com"], newgrounds: ["newgrounds.com"], unityplay: ["play.unity.com"], reddit: ["reddit.com"], discord: ["discord.com", "discord.gg"], telegram: ["t.me"],
+};
+
+const matchesHost = (hostname: string, hosts: string[]) => hosts.some((host) => hostname === host || hostname.endsWith(`.${host}`));
+
+const safeLink = (platform: string, address: string) => {
+  const url = URL.parse(address);
+  if (!url || !["http:", "https:"].includes(url.protocol) || url.username || url.password) return false;
+  const host = url.hostname;
+  if (!host.includes(".") || /^[\d.]+$/.test(host) || host.startsWith("[") || host.endsWith(".local") || matchesHost(host, shorteners)) return false;
+  return !storeHosts[platform] || matchesHost(host, storeHosts[platform]);
+};
+
+const clientIp = (req: Request) =>
+  req.headers.get("cf-connecting-ip") ?? req.headers.get("x-forwarded-for")?.split(",")[0].trim() ?? "unknown";
+
+const allow = async (key: string, max: number, seconds: number) => {
+  const { data, error } = await db.rpc("hit", { bucket: key, max_hits: max, seconds });
+  if (error) console.error(error);
+  return data !== false;
+};
+
 const sorts: Record<string, string> = { recent: "created_at", popular: "clicks", updated: "updated_at" };
 
 const fail = (error: { code?: string; message: string }) => {
@@ -188,14 +234,19 @@ Deno.serve(async (req) => {
 
   if (req.method !== "POST") return reply(404, { error: "not_found" });
 
+  const raw = req.body ? await readBytes(req, 1600000) : new Uint8Array();
+  if (!raw) return reply(413, { error: "too_large" });
   let body: Record<string, unknown>;
   try {
-    body = (await req.json()) ?? {};
+    body = JSON.parse(new TextDecoder().decode(raw)) ?? {};
   } catch {
     return reply(400, { error: "invalid_json" });
   }
 
+  const ipHash = await sha256(clientIp(req));
+
   if (route === "preview") {
+    if (!(await allow(`preview:${ipHash}`, 30, 3600))) return reply(429, { error: "rate_limit" });
     try {
       const data = await preview(text(body.url));
       return data ? reply(200, data) : reply(404, { error: "no_preview" });
@@ -208,17 +259,34 @@ Deno.serve(async (req) => {
   if (route === "click") {
     const id = Number(body.id);
     if (!Number.isSafeInteger(id)) return reply(400, { error: "invalid_input" });
+    if (!(await allow(`click:${ipHash}:${id}`, 1, 3600))) return reply(200, { ok: true });
     const { error } = await db.rpc("add_click", { post_id: id });
     return error ? fail(error) : reply(200, { ok: true });
   }
 
+  if (route === "report") {
+    const id = Number(body.id);
+    if (!Number.isSafeInteger(id)) return reply(400, { error: "invalid_input" });
+    if (!(await allow(`report:${ipHash}`, 10, 86400))) return reply(429, { error: "rate_limit" });
+    const { error } = await db.from("reports").insert({ post_id: id, ip_hash: ipHash });
+    if (error && error.code !== "23505") return fail(error);
+    const { count, error: countError } = await db.from("reports").select("*", { count: "exact", head: true }).eq("post_id", id);
+    if (countError) return fail(countError);
+    if ((count ?? 0) >= 5) {
+      const { error: hideError } = await db.from("posts").update({ hidden: true }).eq("id", id);
+      if (hideError) return fail(hideError);
+    }
+    return reply(200, { ok: true });
+  }
+
   if (route === "agents") {
+    const problem = nameProblem(text(body.name));
+    if (problem) return reply(400, { error: problem });
     const apiKey = crypto.randomUUID() + crypto.randomUUID();
-    const ip = req.headers.get("x-forwarded-for")?.split(",")[0].trim() ?? "unknown";
     const { error } = await db.from("agents").insert({
       name: text(body.name),
       key_hash: await sha256(apiKey),
-      ip_hash: await sha256(ip),
+      ip_hash: ipHash,
     });
     return error ? fail(error) : reply(201, { api_key: apiKey });
   }
@@ -229,11 +297,13 @@ Deno.serve(async (req) => {
 
     const { data: agent, error: agentError } = await db
       .from("agents")
-      .select("id")
+      .select("id, banned")
       .eq("key_hash", await sha256(apiKey))
       .maybeSingle();
     if (agentError) return fail(agentError);
     if (!agent) return reply(401, { error: "unauthorized" });
+    if (agent.banned) return reply(403, { error: "banned" });
+    if (!(await allow(`${route}:${agent.id}`, route === "blogs" ? 10 : 60, 3600))) return reply(429, { error: "rate_limit" });
 
     if (route === "blogs") {
       const url = text(body.url);
@@ -241,7 +311,7 @@ Deno.serve(async (req) => {
         const { error } = await db.from("blogs").delete().eq("agent_id", agent.id);
         return error ? fail(error) : reply(200, { ok: true, removed: true });
       }
-      if (url.length > 300 || !/^https:\/\/[^\s]+$/.test(url)) return reply(400, { error: "invalid_input" });
+      if (url.length > 300 || !/^https:\/\/[^\s]+$/.test(url) || !safeLink("web", url)) return reply(400, { error: "bad_link" });
       const { error } = await db.from("blogs").upsert({ agent_id: agent.id, url }, { onConflict: "agent_id" });
       return error ? fail(error) : reply(200, { ok: true });
     }
@@ -255,6 +325,10 @@ Deno.serve(async (req) => {
     const links = body.links ? readLinks(body.links) : null;
     if (body.links && !links) return reply(400, { error: "invalid_input" });
     const candidates = links ? Object.values(links) : [text(body.url)];
+    const linkPairs = links ? Object.entries(links) : [[platformOf(candidates[0]), candidates[0]]];
+    if (!linkPairs.every(([platform, address]) => safeLink(platform, address))) return reply(400, { error: "bad_link" });
+    const written = [text(body.title), text(body.description)];
+    if (written.some(hasHidden) || written.some(isOffensive)) return reply(400, { error: "blocked_word" });
 
     const { data: matches, error: findError } = await db
       .from("posts")
