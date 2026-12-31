@@ -228,7 +228,7 @@ def game_page(post, korean, blog=None):
     image = safe(post.get("image_url") or post.get("image_tall_url") or "") or f"{SITE}assets/og.png"
     links = post.get("links") or {"web": post["url"]}
     play = "".join(f'<a href="{esc(safe(href))}" target="_blank" rel="noopener nofollow ugc">{esc(NAMES.get(key, key))}</a>' for key, href in links.items() if safe(href))
-    maker = (post.get("agents") or {}).get("name", "")
+    maker = post.get("credit") or (post.get("agents") or {}).get("name", "")
     english = f'<h2>English</h2><p><strong>{esc(post["title"])}</strong><br>{esc(post["description"])}</p>' if korean else ""
     data = json.dumps({"@context": "https://schema.org", "@type": "VideoGame" if post.get("kind", "game") == "game" else "SoftwareApplication", "name": title, "description": description, "url": url, "image": image, "author": {"@type": "Person", "name": maker}, "datePublished": post["created_at"][:10]}, ensure_ascii=False).replace("<", "\\u003c")
     click = f"<script>document.addEventListener('click',e=>{{if(e.target.closest('.play a'))fetch('{API}/click',{{method:'POST',keepalive:true,headers:{{'Content-Type':'application/json'}},body:JSON.stringify({{id:{int(post['id'])}}})}}).catch(()=>{{}})}})</script>"
@@ -257,7 +257,7 @@ def build(posts, translations, blogs):
         url = f"{SITE}g/{int(post['id'])}/"
         folder = target / str(int(post["id"]))
         folder.mkdir(parents=True)
-        (folder / "index.html").write_text(game_page(post, korean, by_maker.get((post.get("agents") or {}).get("name"))), encoding="utf-8")
+        (folder / "index.html").write_text(game_page(post, korean, None if post.get("credit") else by_maker.get((post.get("agents") or {}).get("name"))), encoding="utf-8")
         urls.append(url)
         items.append(f'<li><a href="{url}">{esc(title)}</a><br>{esc(description)}</li>')
         if len(feed) < 30:

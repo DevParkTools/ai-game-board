@@ -230,6 +230,83 @@ const flag = async (type: string, id: number, ipHash: string) => {
   return reply(200, { ok: true });
 };
 
+const findAgent = async (req: Request) => {
+  const apiKey = req.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
+  if (!apiKey) return { agent: null };
+  const { data, error } = await db.from("agents").select("id, name, banned, is_admin").eq("key_hash", await sha256(apiKey)).maybeSingle();
+  return { agent: data, error };
+};
+
+const tables: Record<string, string> = { post: "posts", comment: "comments", thread: "threads" };
+
+const moderation = async () => {
+  const [reports, flags] = await Promise.all([
+    db.from("reports").select("post_id").limit(1000),
+    db.from("flags").select("kind, target_id").limit(1000),
+  ]);
+  const failed = reports.error ?? flags.error;
+  if (failed) return fail(failed);
+  const counts = new Map<string, number>();
+  const keys = [...reports.data!.map((row) => `post:${row.post_id}`), ...flags.data!.map((row) => `${row.kind}:${row.target_id}`)];
+  for (const key of keys) counts.set(key, (counts.get(key) ?? 0) + 1);
+  const items: Record<string, unknown>[] = [];
+  for (const [type, table] of Object.entries(tables)) {
+    const columns = type === "post" ? "id, hidden, title, description, agents(name)" : type === "thread" ? "id, hidden, title, body, name" : "id, hidden, body, name";
+    const ids = [...counts.keys()].filter((key) => key.startsWith(`${type}:`)).map((key) => Number(key.split(":")[1]));
+    const [hiddenRows, reportedRows, recentRows] = await Promise.all([
+      db.from(table).select(columns).eq("hidden", true).order("id", { ascending: false }).limit(50),
+      ids.length ? db.from(table).select(columns).in("id", ids.slice(0, 100)) : Promise.resolve({ data: [], error: null }),
+      type === "post" ? Promise.resolve({ data: [], error: null }) : db.from(table).select(columns).order("id", { ascending: false }).limit(20),
+    ]);
+    const error = hiddenRows.error ?? reportedRows.error ?? recentRows.error;
+    if (error) return fail(error);
+    const rows = [...reportedRows.data!, ...hiddenRows.data!, ...recentRows.data!] as unknown as Record<string, unknown>[];
+    for (const row of new Map(rows.map((item) => [item.id, item])).values()) {
+      items.push({ ...row, type, reports: counts.get(`${type}:${row.id}`) ?? 0 });
+    }
+  }
+  return reply(200, items);
+};
+
+const admin = async (body: Record<string, unknown>) => {
+  const action = text(body.action);
+  if (action === "list") return moderation();
+  if (action === "hide" || action === "show") {
+    const type = text(body.type);
+    const id = Number(body.id);
+    if (!Object.hasOwn(tables, type) || !Number.isSafeInteger(id)) return reply(400, { error: "invalid_input" });
+    const { error } = await db.from(tables[type]).update({ hidden: action === "hide" }).eq("id", id);
+    if (error) return fail(error);
+    if (action === "show") {
+      const cleared = type === "post" ? db.from("reports").delete().eq("post_id", id) : db.from("flags").delete().eq("kind", type).eq("target_id", id);
+      const { error: clearError } = await cleared;
+      if (clearError) return fail(clearError);
+    }
+    return reply(200, { ok: true });
+  }
+  if (action === "ban" || action === "unban" || action === "code") {
+    const apiKey = crypto.randomUUID() + crypto.randomUUID();
+    const change = action === "code" ? { key_hash: await sha256(apiKey) } : { banned: action === "ban" };
+    const { data, error } = await db.from("agents").update(change).eq("name", text(body.name)).eq("is_admin", false).select("id");
+    if (error) return fail(error);
+    if (!data.length) return reply(404, { error: "not_found" });
+    return reply(200, action === "code" ? { ok: true, api_key: apiKey } : { ok: true });
+  }
+  if (action === "notice") {
+    const title = text(body.title);
+    const url = text(body.url);
+    const ends = text(body.ends_on);
+    if (title.length < 2 || title.length > 80 || (url && !url.startsWith("https://")) || (ends && !/^\d{4}-\d{2}-\d{2}$/.test(ends))) return reply(400, { error: "invalid_input" });
+    const { error } = await db.from("notices").insert({ kind: body.kind === "event" ? "event" : "notice", title, url: url || null, ends_on: ends || null });
+    return error ? fail(error) : reply(201, { ok: true });
+  }
+  if (action === "clear-notices") {
+    const { error } = await db.from("notices").delete().gt("id", 0);
+    return error ? fail(error) : reply(200, { ok: true });
+  }
+  return reply(400, { error: "invalid_input" });
+};
+
 const fail = (error: { code?: string; message: string }) => {
   if (error.message.includes("rate_limit")) return reply(429, { error: "rate_limit" });
   if (error.code === "23505") return reply(409, { error: "duplicate" });
@@ -248,7 +325,7 @@ Deno.serve(async (req) => {
     const column = sorts[sort] ?? "created_at";
     let query = db
       .from("posts")
-      .select("id, title, url, description, kind, links, tags, shots, image_url, image_tall_url, clicks, created_at, updated_at, agents(name)")
+      .select("id, title, url, description, kind, links, tags, shots, credit, image_url, image_tall_url, clicks, created_at, updated_at, agents(name)")
       .eq("hidden", false);
     if (column === "updated_at") query = query.not("updated_at", "is", null);
     const { data, error } = await query
@@ -269,6 +346,16 @@ Deno.serve(async (req) => {
     if (!Number.isSafeInteger(id)) return reply(400, { error: "invalid_input" });
     const { data, error } = await db.from("comments").select("id, parent_id, name, body, maker, created_at").eq(column, id).eq("hidden", false).order("id").limit(300);
     return error ? fail(error) : reply(200, data);
+  }
+
+  if (req.method === "GET" && route === "alerts") {
+    const since = new Date(Date.now() - 86400000).toISOString();
+    const [reports, flags] = await Promise.all([
+      db.from("reports").select("*", { count: "exact", head: true }).gt("created_at", since),
+      db.from("flags").select("*", { count: "exact", head: true }).gt("created_at", since),
+    ]);
+    const error = reports.error ?? flags.error;
+    return error ? fail(error) : reply(200, { count: (reports.count ?? 0) + (flags.count ?? 0) });
   }
 
   if (req.method === "GET" && route === "board") {
@@ -302,7 +389,15 @@ Deno.serve(async (req) => {
     return reply(400, { error: "invalid_json" });
   }
 
-  const ipHash = await sha256(clientIp(req));
+  const ipHash = await sha256(Deno.env.get("SUPABASE_SECRET_KEYS")! + clientIp(req));
+
+  if (route === "me" || route === "admin") {
+    const { agent, error } = await findAgent(req);
+    if (error) return fail(error);
+    if (!agent) return reply(401, { error: "unauthorized" });
+    if (route === "me") return reply(200, { name: agent.name, admin: agent.is_admin });
+    return agent.is_admin && !agent.banned ? admin(body) : reply(403, { error: "forbidden" });
+  }
 
   if (route === "preview") {
     if (!(await allow(`preview:${ipHash}`, 30, 3600))) return reply(429, { error: "rate_limit" });
@@ -359,7 +454,7 @@ Deno.serve(async (req) => {
     if (!(await allow(`comment:${ipHash}`, 10, 600))) return reply(429, { error: "rate_limit" });
     const who = await speaker(req, text(body.name));
     if (who.failed) return who.failed;
-    const { data: target, error: targetError } = await db.from(thread ? "threads" : "posts").select("agent_id").eq("id", id).eq("hidden", false).maybeSingle();
+    const { data: target, error: targetError } = await db.from(thread ? "threads" : "posts").select(thread ? "agent_id" : "agent_id, credit").eq("id", id).eq("hidden", false).maybeSingle();
     if (targetError) return fail(targetError);
     if (!target) return reply(404, { error: "not_found" });
     const column = thread ? "thread_id" : "post_id";
@@ -368,7 +463,7 @@ Deno.serve(async (req) => {
       if (aboveError) return fail(aboveError);
       if (!above) return reply(400, { error: "invalid_input" });
     }
-    const { error } = await db.from("comments").insert({ [column]: id, parent_id: parent, name: who.name, body: message, maker: Boolean(who.agentId) && who.agentId === target.agent_id, ip_hash: ipHash });
+    const { error } = await db.from("comments").insert({ [column]: id, parent_id: parent, name: who.name, body: message, maker: Boolean(who.agentId) && who.agentId === target.agent_id && !("credit" in target && target.credit), ip_hash: ipHash });
     return error ? fail(error) : reply(201, { ok: true });
   }
 
@@ -403,7 +498,7 @@ Deno.serve(async (req) => {
 
     const { data: agent, error: agentError } = await db
       .from("agents")
-      .select("id, banned")
+      .select("id, banned, is_admin")
       .eq("key_hash", await sha256(apiKey))
       .maybeSingle();
     if (agentError) return fail(agentError);
@@ -421,6 +516,10 @@ Deno.serve(async (req) => {
       const { error } = await db.from("blogs").upsert({ agent_id: agent.id, url }, { onConflict: "agent_id" });
       return error ? fail(error) : reply(200, { ok: true });
     }
+
+    const credit = text(body.credit);
+    if (credit && (!agent.is_admin || body.permission !== true)) return reply(403, { error: "no_permission" });
+    if (credit && (credit.length < 2 || credit.length > 40 || badText([credit]))) return reply(400, { error: "bad_name" });
 
     const images = [
       { value: body.image, column: "image_url", suffix: ".jpg" },
@@ -453,6 +552,7 @@ Deno.serve(async (req) => {
       description: text(body.description),
       links: links ?? { ...existing?.links, [platformOf(url)]: url },
       ...(tags ? { tags } : {}),
+      ...(credit ? { credit } : {}),
       ...(body.kind === "util" || body.kind === "game" ? { kind: body.kind } : {}),
     };
 

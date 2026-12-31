@@ -58,3 +58,7 @@ body{padding-bottom:64px}
 #addTabs{margin:14px 0}
 #blogForm ol{margin-top:0}
 #extra{margin-bottom:12px}
+#curate input[name=credit]{margin-bottom:4px}
+.menu{max-height:75vh;overflow-y:auto;width:260px}
+#account summary{margin-top:8px}
+#account p{color:var(--muted);font-size:.85rem}

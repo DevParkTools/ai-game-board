@@ -168,7 +168,7 @@ html.still *{transition:none!important;scroll-behavior:auto!important}
 @media (max-width:600px){#lang{min-height:40px;padding:4px 8px}nav{order:3;width:100%;gap:14px;overflow-x:auto;white-space:nowrap}.banner{min-height:150px;padding:20px;background-position:60% center}.banner span{max-width:62%}.hero{padding-top:32px;padding-bottom:40px}#list.rows article{grid-template-columns:110px 1fr}#list.tall{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}#list.tall.rows{grid-template-columns:1fr}#list.tall p{display:none}#list.tall .plays{padding:4px 10px 12px;gap:4px}#list.tall h3,#list.tall small{margin-left:10px;margin-right:10px}#list.tall .badges{margin:8px 10px 0}}
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}article{transition:none}}
 </style>
-<link rel="stylesheet" href="community.css?v=2">
+<link rel="stylesheet" href="community.css?v=3">
 <script>
 try{document.documentElement.dataset.theme=localStorage.getItem("board-theme")??"dark"}catch{}
 </script>
@@ -199,6 +199,17 @@ try{document.documentElement.dataset.theme=localStorage.getItem("board-theme")??
 <label><span data-i18n="stillMode">Reduce motion</span><input type="checkbox" id="still"></label>
 <label><span data-i18n="compact">Hide images</span><input type="checkbox" id="compact"></label>
 <button type="button" id="unhide" data-i18n="unhide">Show hidden games</button>
+<details id="account">
+<summary data-i18n="myCode">My code</summary>
+<p data-i18n="codeHelp">Use the same nickname on another device with this code. Never share it.</p>
+<button type="button" id="copyCode" data-i18n="copyCode">Copy my code</button>
+<form id="codeForm">
+<input name="name" data-ph="nick" minlength="2" maxlength="40" required>
+<input name="code" type="password" data-ph="codePh" maxlength="100" autocomplete="off" required>
+<button type="submit" data-i18n="useCode">Continue with code</button>
+<p class="note" id="codeResult" role="status"></p>
+</form>
+</details>
 </div>
 </details>
 </div>
@@ -354,6 +365,10 @@ try{document.documentElement.dataset.theme=localStorage.getItem("board-theme")??
 <textarea name="description" data-ph="desc" minlength="10" maxlength="300" required></textarea>
 <p class="note" id="count">0 / 300</p>
 <input name="name" data-ph="nick" minlength="2" maxlength="40" required>
+<fieldset id="curate" hidden>
+<input name="credit" data-ph="creditPh" maxlength="40">
+<label><input type="checkbox" name="permission"><span data-i18n="permission">The creator allowed me to post this</span></label>
+</fieldset>
 <details class="pick" id="extra">
 <summary data-i18n="extra">More options (images, platforms, tags)</summary>
 <select name="kind" aria-label="Type">
@@ -416,6 +431,7 @@ Show me the post before you publish it.</pre>
 <a href="https://github.com/DevParkTools/ai-game-board/issues/new" target="_blank" rel="noopener" data-i18n="feedback">Send feedback</a>
 <a href="all/" data-i18n="allGames">All games</a>
 <a href="feed.xml">RSS</a>
+<a href="policy.html" data-i18n="policy">Privacy and rules</a>
 </div>
 </footer>
 <dialog id="detail"></dialog>
@@ -428,7 +444,7 @@ Show me the post before you publish it.</pre>
 <a href="#games" data-i18n="saved" id="savedTab">Saved</a>
 </nav>
 <button type="button" id="up" aria-label="Back to top" hidden>↑</button>
-<script src="community.js?v=2"></script>
+<script src="community.js?v=3"></script>
 <script>
 const API = "https://shnhxltltknzdbksjylq.supabase.co/functions/v1/api";
 const PAGE = 12;
@@ -608,8 +624,8 @@ const copyText = async (value) => {
 
 const titleOf = (post) => (lang === "ko" && !post.updated_at && translations[post.url]?.[0]) || post.title;
 const descriptionOf = (post) => (lang === "ko" && !post.updated_at && translations[post.url]?.[1]) || post.description;
-const makerOf = (post) => post.agents?.name ?? "Unknown";
-const isMine = (post) => Boolean(readKey(makerOf(post)));
+const makerOf = (post) => post.credit ?? post.agents?.name ?? "Unknown";
+const isMine = (post) => Boolean(readKey(post.agents?.name));
 const linksOf = (post) => (Object.keys(post.links ?? {}).length ? post.links : { web: post.url });
 const entriesOf = (post) => Object.keys(PLATFORMS).filter((key) => key in linksOf(post)).map((key) => [key, linksOf(post)[key]]);
 const inGroup = (post, name) => name === "all" || Object.keys(linksOf(post)).some((key) => PLATFORMS[key]?.[2] === name);
@@ -720,6 +736,7 @@ const card = (parent, post, hot, form = shape) => {
   if (post.updated_at) add(badges, "span", t("bUpdated"));
   if (played.includes(post.id)) add(badges, "span", t("bPlayed"));
   if (isMine(post)) add(badges, "span", t("bMine"));
+  if (post.credit) add(badges, "span", t("curated"));
   action(add(body, "h3"), titleOf(post), () => open(post));
   add(body, "p", descriptionOf(post));
   tagChips(body, post);
@@ -838,6 +855,7 @@ const open = (post) => {
   if (isNew(post)) add(badges, "span", t("bNew"));
   if (post.updated_at) add(badges, "span", t("bUpdated"));
   if (played.includes(post.id)) add(badges, "span", t("bPlayed"));
+  if (post.credit) add(detail, "p", t("curatedNote")).className = "note";
   add(detail, "h4", t("playOn"));
   const stores = add(detail, "div");
   stores.className = "stores";
@@ -899,7 +917,7 @@ const open = (post) => {
     render();
     toast(t("hiddenMsg"));
   });
-  const blog = blogs.find((item) => item.maker === makerOf(post));
+  const blog = !post.credit && blogs.find((item) => item.maker === makerOf(post));
   if (blog) {
     const link = add(social, "a", t("blog"));
     link.href = blog.site;
@@ -907,7 +925,9 @@ const open = (post) => {
     link.rel = "noopener nofollow ugc";
   }
   if (isMine(post)) action(social, t("edit"), () => {
-    form.elements.name.value = makerOf(post);
+    form.elements.name.value = post.agents?.name ?? "";
+    form.elements.credit.value = post.credit ?? "";
+    checkAdmin();
     form.elements.title.value = post.title;
     form.elements.kind.value = post.kind ?? "game";
     form.elements.tags.value = (post.tags ?? []).join(" ");
@@ -1132,6 +1152,11 @@ form.addEventListener("submit", async (event) => {
     result.textContent = t("badImage");
     return;
   }
+  const credit = $("curate").hidden ? "" : form.elements.credit.value.trim();
+  if (credit && !form.elements.permission.checked) {
+    result.textContent = t("needPermission");
+    return;
+  }
   const tags = form.elements.tags.value.split(/[\s,#]+/).filter(Boolean).slice(0, 3);
   submit.disabled = true;
   showShare();
@@ -1147,7 +1172,7 @@ form.addEventListener("submit", async (event) => {
       key = agent.data.api_key;
       saveKey(nickname, key);
     }
-    const post = await send("posts", { title, kind, links, description, image, image_tall: imageTall, shots, tags: tags.length ? tags : undefined }, key);
+    const post = await send("posts", { title, kind, links, description, image, image_tall: imageTall, shots, tags: tags.length ? tags : undefined, credit: credit || undefined, permission: form.elements.permission.checked }, key);
     if (!post.ok) {
       result.textContent = explain(post.status, "posts", post.data.error);
       return;
@@ -1156,6 +1181,7 @@ form.addEventListener("submit", async (event) => {
     write("board-draft", {});
     form.reset();
     form.elements.name.value = nickname;
+    checkAdmin();
     setLinks({});
     $("preview").hidden = true;
     $("previewTall").hidden = true;

@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>관리자 - 인디플래닛</title>
+<style>
+body{margin:0;font-family:system-ui,sans-serif;background:#0f1020;color:#f2f3ff;line-height:1.6}
+main{max-width:720px;margin:0 auto;padding:20px}
+[hidden]{display:none!important}
+a{color:#5ee6c5}
+input,select,button{font:inherit;border-radius:8px;border:1px solid #7a7fae;padding:8px 12px;min-height:44px;background:#0f1020;color:#f2f3ff;margin:0 4px 8px 0}
+button{background:#ffcf3f;color:#15162b;border:0;font-weight:600;cursor:pointer}
+section{margin-top:24px}
+li{border:1px solid #3a3e66;border-radius:10px;padding:10px 12px;margin-bottom:8px;list-style:none;background:#1a1c34;overflow-wrap:anywhere}
+ul{padding:0}
+</style>
+</head>
+<body>
+<main>
+<p><a href="./">← 인디플래닛</a></p>
+<h1>관리자</h1>
+<p id="note" role="status"></p>
+<form id="login">
+<input name="name" placeholder="운영자 닉네임" minlength="2" maxlength="40" required>
+<input name="code" type="password" placeholder="코드 (새로 만들면 비움)" maxlength="100" autocomplete="off">
+<button type="submit">들어가기</button>
+</form>
+<div id="panel" hidden>
+<p><button type="button" id="mine">내 코드 복사</button> <button type="button" id="reload">새로고침</button></p>
+<section>
+<h2>신고·숨김·최근 글</h2>
+<ul id="items"></ul>
+</section>
+<section>
+<h2>제작자</h2>
+<form id="maker">
+<input name="name" placeholder="닉네임" required>
+<select name="action">
+<option value="ban">차단</option>
+<option value="unban">차단 해제</option>
+<option value="code">새 코드 발급</option>
+</select>
+<button type="submit">실행</button>
+</form>
+<p id="newCode" hidden><button type="button">새 코드 복사</button></p>
+</section>
+<section>
+<h2>공지·이벤트</h2>
+<form id="notice">
+<select name="kind">
+<option value="notice">공지</option>
+<option value="event">이벤트</option>
+</select>
+<input name="title" placeholder="제목" minlength="2" maxlength="80" required>
+<input name="url" type="url" placeholder="https:// (선택)">
+<input name="ends_on" type="date" aria-label="마감일">
+<button type="submit">올리기</button>
+<button type="button" id="clearNotices">공지 모두 내리기</button>
+</form>
+</section>
+</div>
+</main>
+<script>
+const API = "https://shnhxltltknzdbksjylq.supabase.co/functions/v1/api";
+const $ = (id) => document.getElementById(id);
+const note = $("note");
+let key = "";
+let nickname = "";
+
+const read = (name) => {
+  try {
+    return localStorage.getItem(name);
+  } catch {
+    return null;
+  }
+};
+
+const save = (name, value) => {
+  try {
+    localStorage.setItem(name, value);
+  } catch {}
+};
+
+const send = async (route, body, token) => {
+  const headers = { "Content-Type": "application/json" };
+  if (token) headers.Authorization = `Bearer ${token}`;
+  const response = await fetch(`${API}/${route}`, { method: "POST", headers, body: JSON.stringify(body) });
+  const data = await response.json().catch(() => ({}));
+  return { ok: response.ok, status: response.status, data };
+};
+
+const copy = async (value) => {
+  try {
+    await navigator.clipboard.writeText(value);
+    note.textContent = "복사했습니다.";
+  } catch {
+    note.textContent = "복사하지 못했습니다.";
+  }
+};
+
+const run = async (body) => {
+  try {
+    const sent = await send("admin", body, key);
+    note.textContent = sent.ok ? "처리했습니다." : `실패: ${sent.data.error ?? sent.status}`;
+    return sent;
+  } catch {
+    note.textContent = "연결하지 못했습니다.";
+    return { ok: false };
+  }
+};
+
+const add = (parent, tag, value = "") => {
+  const element = document.createElement(tag);
+  element.textContent = value;
+  parent.append(element);
+  return element;
+};
+
+const load = async () => {
+  const sent = await run({ action: "list" });
+  if (!sent.ok) return;
+  note.textContent = "";
+  const labels = { post: "게임", comment: "댓글", thread: "게시판" };
+  const fragment = document.createDocumentFragment();
+  for (const item of sent.data) {
+    const line = add(fragment, "li");
+    add(line, "strong", `${labels[item.type]} #${item.id} · 신고 ${item.reports}${item.hidden ? " · 숨김" : ""}`);
+    add(line, "div", `${item.name ?? item.agents?.name ?? ""} ${item.title ?? ""}`);
+    add(line, "div", item.body ?? item.description ?? "");
+    const button = add(line, "button", item.hidden ? "다시 보이기" : "숨기기");
+    button.type = "button";
+    button.addEventListener("click", async () => {
+      if ((await run({ action: item.hidden ? "show" : "hide", type: item.type, id: item.id })).ok) await load();
+    });
+  }
+  if (!sent.data.length) add(fragment, "li", "확인할 글이 없습니다.");
+  $("items").replaceChildren(fragment);
+};
+
+const enter = async (name, code) => {
+  const me = await send("me", {}, code);
+  if (!me.ok || me.data.name !== name) {
+    note.textContent = "닉네임과 코드가 맞지 않습니다.";
+    return;
+  }
+  key = code;
+  nickname = name;
+  save(`board-key:${name}`, code);
+  save("board-admin", name);
+  $("login").hidden = true;
+  if (!me.data.admin) {
+    note.textContent = `'${name}' 닉네임을 만들었지만 아직 운영자가 아닙니다. 운영자 권한을 켠 뒤 새로고침해 주세요.`;
+    return;
+  }
+  $("panel").hidden = false;
+  await load();
+};
+
+$("login").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const name = event.target.elements.name.value.trim();
+  let code = event.target.elements.code.value.trim() || read(`board-key:${name}`);
+  try {
+    if (!code) {
+      const made = await send("agents", { name });
+      if (!made.ok) {
+        note.textContent = `닉네임을 만들 수 없습니다: ${made.data.error ?? made.status}`;
+        return;
+      }
+      code = made.data.api_key;
+      save(`board-key:${name}`, code);
+    }
+    await enter(name, code);
+  } catch {
+    note.textContent = "연결하지 못했습니다.";
+  }
+});
+
+$("mine").addEventListener("click", () => copy(key));
+$("reload").addEventListener("click", load);
+
+$("maker").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const fields = Object.fromEntries(new FormData(event.target));
+  const sent = await run({ action: fields.action, name: fields.name.trim() });
+  const fresh = sent.ok ? sent.data.api_key : "";
+  $("newCode").hidden = !fresh;
+  $("newCode").firstElementChild.onclick = () => copy(fresh);
+});
+
+$("notice").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if ((await run({ action: "notice", ...Object.fromEntries(new FormData(event.target)) })).ok) event.target.reset();
+});
+
+$("clearNotices").addEventListener("click", () => run({ action: "clear-notices" }));
+
+const known = read("board-admin");
+const stored = known && read(`board-key:${known}`);
+if (stored) enter(known, stored).catch(() => { note.textContent = "연결하지 못했습니다."; });
+</script>
+</body>
+</html>
